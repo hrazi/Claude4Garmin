@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f6ee">
+  <meta name="description" content="See how Garmin Health Coach uses sleep, recovery and training history to help a runner adjust a 10K plan. Four screenshots, one fictional runner.">
+  <meta property="og:title" content="Garmin Health Coach | Should I run hard today?">
+  <meta property="og:description" content="Follow one runner from a short night of sleep to a change in today's workout.">
+  <meta property="og:image" content="https://hrazi.github.io/Claude4Garmin/coach.webp">
+  <title>Garmin Health Coach · A runner’s product tour</title>
+  <style>
+    :root {
+      --paper: #f7f6ee;
+      --ink: #102943;
+      --green: #006a5e;
+      --mint: #68efc7;
+      --rule: #cbd2ca;
+      --muted: #455b62;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      --serif: Georgia, "Times New Roman", serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 "Helvetica Neue", Helvetica, sans-serif; }
+    h1,h2,p,figure { margin: 0; }
+    a { color: inherit; text-underline-offset: .25em; }
+    a:hover { text-decoration-thickness: 2px; }
+    :focus-visible { outline: 3px solid #db5c20; outline-offset: 5px; }
+    .frame { width: min(91%, 1360px); margin: auto; }
+    header, nav, .brand, .row, figcaption, .action, .dialog-bar { display: flex; align-items: center; }
+    header, .row, figcaption, .dialog-bar { justify-content: space-between; gap: 16px; }
+    header { padding: 23px 0; border-bottom: 1px solid var(--ink); }
+    .brand { font-size: 20px; letter-spacing: -.045em; font-weight: 700; gap: 10px; text-decoration: none; line-height: 1.1; }
+    .brand svg { width: 38px; flex: none; }
+    nav { gap: clamp(14px,3vw,44px); font-size: 15px; font-weight: 600; }
+    nav a { text-decoration: none; }
+    nav a:hover { text-decoration: underline; }
+    .action { gap: 24px; background: var(--ink); color: white; width: fit-content; padding: 13px 20px; border-radius: 5px; text-decoration: none; font-size: 15px; font-weight: 600; }
+    .action:hover { background: var(--green); text-decoration: none; }
+    .action span { font-size: 20px; line-height: 1; }
+    header .action { padding: 10px 15px; gap: 12px; }
+    .story { display: grid; grid-template-columns: 35fr 60fr; gap: 5%; align-items: center; padding: clamp(60px,7vw,105px) 0; border-bottom: 1px solid var(--rule); }
+    .story.reverse { grid-template-columns: 60fr 35fr; }
+    .reverse .copy { grid-column: 2; grid-row: 1; }
+    .hero { padding-block: clamp(64px,7vw,110px); }
+    .kicker, figcaption, .subnav, .dialog-bar { font: 600 12px/1.45 var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+    .kicker { color: var(--green); display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+    .kicker::before { content: ""; width: 30px; height: 3px; background: currentColor; }
+    h1,h2 { text-wrap: balance; font: normal clamp(40px,4.3vw,66px)/1.04 var(--serif); letter-spacing: -.055em; }
+    h1 { font-size: clamp(62px,6.6vw,100px); line-height: .97; }
+    em { font-weight: normal; color: var(--green); }
+    .copy p { margin-top: 22px; color: var(--muted); max-width: 41ch; text-wrap: pretty; }
+    .copy strong { color: var(--ink); }
+    .hero .copy p { font-size: clamp(17px,1.35vw,21px); }
+    .hero .action { margin-top: 30px; }
+    .shot { display: block; cursor: zoom-in; position: relative; border-radius: 9px; }
+    img { display: block; width: 100%; height: auto; }
+    .shot img { border-radius: inherit; border: 1px solid #10294329; box-shadow: 0 8px 20px #1029430a; }
+    .hero figure { position: relative; isolation: isolate; }
+    .contours { position: absolute; z-index: -1; width: 105%; height: calc(100% - 14px); right: -2.5%; top: -16px; border-radius: 12px; }
+    .hero .shot img { box-shadow: 0 13px 24px #1029431c; }
+    figcaption { margin-top: 16px; color: var(--muted); font-size: 11px; }
+    .hero figcaption { margin-top: 33px; }
+    figcaption a { color: var(--green); white-space: nowrap; }
+    .subnav { display: grid; grid-template-columns: repeat(4,1fr); border-block: 1px solid var(--ink); }
+    .subnav a { padding: 18px 0; display: flex; gap: 12px; text-decoration: none; }
+    .subnav a:hover { color: var(--green); text-decoration: underline; }
+    .subnav b { color: var(--green); font-weight: normal; }
+    .hero,#miles { border: 0; }
+    .note { color: var(--muted); font-size: 14px; margin-top: 16px; }
+    #setup { background: var(--ink); color: var(--paper); padding: clamp(55px,6vw,95px) 0 30px; }
+    #setup .kicker, #setup em { color: var(--mint); }
+    .setup-grid { display: grid; grid-template-columns: 4fr 5fr; gap: 8%; }
+    #setup p { margin: 18px 0 26px; max-width: 48ch; color: #d3dfe3; }
+    #setup .action { color: var(--ink); background: var(--mint); }
+    #setup .action:hover { background: white; }
+    #setup ol { margin: 0; padding-left: 23px; }
+    #setup li { padding: 10px 0 15px 8px; border-bottom: 1px solid #ffffff40; }
+    #setup li::marker { font: 14px var(--mono); color: var(--mint); }
+    code { font: .87em var(--mono); color: var(--mint); overflow-wrap: anywhere; }
+    footer { margin-top: 58px; color: #d3dfe3; font-size: 13px; flex-wrap: wrap; }
+    dialog { padding: 0; background: white; color: var(--ink); border: 0; border-radius: 10px; width: fit-content; max-width: 96vw; max-height: 96dvh; }
+    dialog::backdrop { background: #071e32e8; }
+    .dialog-bar { padding: 8px 14px; }
+    .dialog-bar button { padding: 9px 12px; border: 1px solid var(--rule); background: white; border-radius: 4px; color: inherit; cursor: pointer; font: inherit; }
+    .zoom { overflow: auto; max-height: 83dvh; max-width: 96vw; }
+    .zoom img { width: auto; max-width: 96vw; max-height: 83dvh; cursor: zoom-in; }
+    .zoom img.full { max-width: none; max-height: none; cursor: zoom-out; }
+    @media (prefers-reduced-motion: no-preference) {
+      html { scroll-behavior: smooth; }
+      .shot, .action { transition: transform .2s, background-color .2s; }
+      .shot:hover, .action:hover { transform: translateY(-3px); }
+    }
+    @media (max-width: 940px) {
+      .frame { width: min(89%,740px); }
+      .story,.story.reverse,.setup-grid { grid-template-columns: 1fr; gap: 32px; }
+      .reverse .copy { grid-area: auto; }
+      .hero { padding-block: 48px 35px; gap: 48px; }
+      .copy p { max-width: 58ch; margin-top: 15px; }
+      h1 { font-size: clamp(54px,9vw,78px); max-width: 14ch; }
+      h2 { font-size: clamp(40px,7.3vw,58px); }
+      .kicker { margin-bottom: 15px; }
+      .subnav { grid-template-columns: 1fr 1fr; }
+      .subnav a { padding: 13px 0; }
+      .contours { top: -10px; height: calc(100% - 19px); }
+      .hero figcaption { margin-top: 24px; }
+    }
+    @media (max-width: 620px) {
+      header { padding: 17px 0; }
+      header nav a:not(.action) { display: none; }
+      .brand { font-size: 17px; gap: 7px; }
+      .brand svg { width: 32px; }
+      header .action { padding-inline: 11px; gap: 5px; font-size: 14px; }
+      .subnav,figcaption { font-size: 10px; letter-spacing: .04em; }
+      .subnav a { gap: 7px; }
+      .story:not(.hero) { padding-block: 44px; gap: 24px; }
+      .zoom img { min-width: 900px; max-height: none; }
+    }
+  </style>
+</head>
+<body id="top">
+  <header class="frame">
+    <a class="brand" href="#top">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#102943"/>
+        <path d="M5 21h7l5-13 6 24 4-11h8" fill="none" stroke="#68efc7" stroke-width="3" stroke-linejoin="round"/>
+      </svg>
+      Garmin Health Coach
+    </a>
+    <nav aria-label="Main">
+      <a href="#tour">Product tour</a>
+      <a href="#setup">Get started</a>
+      <a class="action" href="https://github.com/hrazi/Claude4Garmin">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main>
+    <div class="frame">
+      <section class="story hero" id="coach">
+        <div class="copy">
+          <div class="kicker">01 / The morning check-in</div>
+          <h1>Should I run hard <em>today?</em></h1>
+          <p>Garmin Health Coach brings your sleep, recovery and recent workouts into one conversation. Ask your AI coach about today’s run and see which numbers matter.</p>
+          <a class="action" href="#tour">Follow a 10K training plan <span aria-hidden="true">↓</span></a>
+        </div>
+        <figure>
+          <svg class="contours" viewBox="0 0 800 520" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <path id="loop" d="M-98 247Q-88 60 13 35T153-39Q224-132 406-56T659-45Q801-90 859 90T888 418Q829 588 616 570T315 623Q213 673 102 521T-98 247Z"/>
+              <g id="lines"><use href="#loop"/><use href="#loop" transform="translate(10 9) scale(.97)"/><use href="#loop" transform="translate(20 18) scale(.94)"/><use href="#loop" transform="translate(30 27) scale(.91)"/></g>
+            </defs>
+            <rect width="800" height="520" fill="#b1e3ce"/>
+            <g stroke="#287c69" opacity=".48" stroke-width="1.4" fill="none">
+              <use href="#lines"/><use href="#lines" transform="translate(40 36) scale(.88)"/>
+              <use href="#lines" transform="translate(80 72) scale(.76)"/>
+            </g>
+          </svg>
+          <a class="shot" href="coach.webp" aria-label="Enlarge the coach conversation">
+            <img src="coach.webp" width="2240" height="1435" alt="The coach suggests dropping strides after 6 hours 12 minutes of sleep, lower heart rate variability and a higher resting heart rate.">
+          </a>
+          <figcaption><span>Coach / Sample conversation</span><a href="coach.webp">Enlarge ↗</a></figcaption>
+        </figure>
+      </section>
+      <nav class="subnav" id="tour" aria-label="Screenshot tour">
+        <a href="#coach"><b>01</b> Coach</a>
+        <a href="#plan"><b>02</b> Training plan</a>
+        <a href="#sleep"><b>03</b> Sleep patterns</a>
+        <a href="#miles"><b>04</b> Mileage</a>
+      </nav>
+      <p class="note">Screenshots from the app with fictional training data and a sample conversation. Select any image to explore it up close.</p>
+      <section class="story reverse" id="plan">
+        <div class="copy">
+          <div class="kicker">02 / Adaptive training</div>
+          <h2>Keep the goal. <em>Change the run.</em></h2>
+          <p>The plan calls for 3.1 miles with short bursts of speed. But the runner slept just over six hours, and heart rate variability fell 20% below their baseline.</p>
+          <p>Today’s adjustment: <strong>2.5 easy miles</strong>. The runner can compare the suggestion with the original workout without losing sight of race day.</p>
+        </div>
+        <figure>
+          <a class="shot" href="plan.webp" aria-label="Enlarge the training plan">
+            <img src="plan.webp" width="1708" height="980" alt="Nine-week 10K plan showing today's shorter easy run, the original session and the recovery signals behind the adjustment.">
+          </a>
+          <figcaption><span>Plan / Week 1 of 9</span><a href="plan.webp">Enlarge ↗</a></figcaption>
+        </figure>
+      </section>
+      <section class="story" id="sleep">
+        <div class="copy">
+          <div class="kicker">03 / Sleep consistency</div>
+          <h2>One late night <em>or a pattern?</em></h2>
+          <p>Each bar connects bedtime to wake-up. Look at the bottom edge: on several weekends, bedtime slips past midnight while wake-up barely moves.</p>
+          <p>With <strong>35 nights</strong> side by side, it’s easier to see where the lost sleep went.</p>
+        </div>
+        <figure>
+          <a class="shot" href="sleep.webp" aria-label="Enlarge the sleep chart">
+            <img src="sleep.webp" width="1911" height="1246" alt="Sleep windows across five weeks. The median bedtime is 23:22 and the median wake time is 07:01.">
+          </a>
+          <figcaption><span>Analytics / Sleep consistency</span><a href="sleep.webp">Enlarge ↗</a></figcaption>
+        </figure>
+      </section>
+      <section class="story reverse" id="miles">
+        <div class="copy">
+          <div class="kicker">04 / Year over year</div>
+          <h2>Am I ahead of <em>last year?</em></h2>
+          <p>By September 15, this runner has logged 504.8 miles. That’s <strong>132.3 miles ahead</strong> of the same date last year.</p>
+          <p>Compare years from the same starting line. The solid line shows recorded runs. The dotted line shows where this year’s pace would take them by December.</p>
+        </div>
+        <figure>
+          <a class="shot" href="miles.webp" aria-label="Enlarge the mileage chart">
+            <img src="miles.webp" width="1841" height="1045" alt="Cumulative mileage in 2024, 2025 and 2026, with a projected 714.1 miles by December 31.">
+          </a>
+          <figcaption><span>Charts / Cumulative miles</span><a href="miles.webp">Enlarge ↗</a></figcaption>
+        </figure>
+      </section>
+    </div>
+    <section id="setup">
+      <div class="frame">
+        <div class="setup-grid">
+          <div>
+            <div class="kicker">Get started</div>
+            <h2>Bring your <em>own data.</em></h2>
+            <p>This page is a static tour. The app runs on your computer. Coaching sends relevant health data and your questions to your selected AI provider.</p>
+            <a class="action" href="https://github.com/hrazi/Claude4Garmin">View the project <span aria-hidden="true">↗</span></a>
+          </div>
+          <ol>
+            <li>Download <a href="https://github.com/hrazi/Claude4Garmin/archive/refs/heads/main.zip">this fork’s source code</a> and unzip it. You’ll need Python 3.10 or newer.</li>
+            <li>In the project folder, <a href="https://github.com/hrazi/Claude4Garmin#installation">set up a virtual environment</a> and run <code>python -m pip install -r requirements.txt</code>.</li>
+            <li>Run <code>python launcher.py</code>. In Settings, connect Garmin and configure Claude or Gemini with your API key.</li>
+          </ol>
+        </div>
+        <footer class="row">
+          <span><a href="https://github.com/hrazi/Claude4Garmin">hrazi/Claude4Garmin</a> · Built on <a href="https://github.com/duvalcyril/Claude4Garmin">duvalcyril’s original project</a>.</span>
+          <span>Independent project. Not affiliated with Garmin. Not medical advice.</span>
+          <a href="#top">Back to top ↑</a>
+        </footer>
+      </div>
+    </section>
+  </main>
+  <dialog aria-labelledby="title">
+    <div class="dialog-bar"><span id="title"></span><button type="button" id="zoom">Zoom in</button><button type="button" id="close" autofocus>Close ×</button></div>
+    <div class="zoom" tabindex="0" role="region" aria-label="Screenshot"><img alt=""></div>
+  </dialog>
+  <script>
+    const dialog = document.querySelector("dialog");
+    const photo = dialog.querySelector("img");
+    const zoom = document.getElementById("zoom");
+    function setZoom(full) {
+      photo.classList.toggle("full", full);
+      zoom.textContent = full ? "Zoom out" : "Zoom in";
+      photo.parentElement.scrollTo(0, 0);
+    }
+    if (dialog.showModal) {
+      for (const link of document.querySelectorAll("figure a")) {
+        link.addEventListener("click", event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          const figure = link.closest("figure");
+          document.getElementById("title").textContent = figure.querySelector("figcaption span").textContent.split(" / ")[0];
+          photo.src = link.href;
+          photo.alt = figure.querySelector("img").alt;
+          dialog.showModal();
+          setZoom(false);
+        });
+      }
+      photo.onclick = zoom.onclick = () => setZoom(!photo.classList.contains("full"));
+      document.getElementById("close").onclick = () => dialog.close();
+      dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+    }
+  </script>
+</body>
+</html>
