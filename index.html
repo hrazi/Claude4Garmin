@@ -22,7 +22,7 @@
     }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 "Helvetica Neue", Helvetica, sans-serif; }
-    h1,h2,p,figure { margin: 0; }
+    h1,h2,h3,p,figure { margin: 0; }
     a { color: inherit; text-underline-offset: .25em; }
     a:hover { text-decoration-thickness: 2px; }
     :focus-visible { outline: 3px solid #db5c20; outline-offset: 5px; }
@@ -62,11 +62,17 @@
     figcaption { margin-top: 16px; color: var(--muted); font-size: 11px; }
     .hero figcaption { margin-top: 33px; }
     figcaption a { color: var(--green); white-space: nowrap; }
-    .subnav { display: grid; grid-template-columns: repeat(4,1fr); border-block: 1px solid var(--ink); }
+    .subnav { display: grid; grid-template-columns: repeat(5,1fr); border-block: 1px solid var(--ink); }
     .subnav a { padding: 18px 0; display: flex; gap: 12px; text-decoration: none; }
     .subnav a:hover { color: var(--green); text-decoration: underline; }
     .subnav b { color: var(--green); font-weight: normal; }
-    .hero,#miles { border: 0; }
+    .hero { border: 0; }
+    #sources { padding-block: clamp(44px,7vw,105px); }
+    .gallery { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 52px 5%; margin-top: 42px; }
+    .gallery article { display: flex; flex-direction: column; border-top: 1px solid var(--ink); padding-top: 19px; }
+    .gallery h3 { font: normal 31px/1.15 var(--serif); letter-spacing: -.04em; }
+    .gallery p { color: var(--muted); margin: 10px 0 22px; max-width: 56ch; text-wrap: pretty; }
+    .gallery figure { margin-top: auto; }
     .note { color: var(--muted); font-size: 14px; margin-top: 16px; }
     #setup { background: var(--ink); color: var(--paper); padding: clamp(55px,6vw,95px) 0 30px; }
     #setup .kicker, #setup em { color: var(--mint); }
@@ -102,6 +108,8 @@
       .kicker { margin-bottom: 15px; }
       .subnav { grid-template-columns: 1fr 1fr; }
       .subnav a { padding: 13px 0; }
+      .subnav a:last-child { grid-column: 1 / -1; border-top: 1px solid var(--rule); }
+      .gallery { grid-template-columns: 1fr; gap: 32px; margin-top: 28px; }
       .contours { top: -10px; height: calc(100% - 19px); }
       .hero figcaption { margin-top: 24px; }
     }
@@ -129,6 +137,7 @@
     </a>
     <nav aria-label="Main">
       <a href="#tour">Product tour</a>
+      <a href="#sources">Data sources</a>
       <a href="#setup">Get started</a>
       <a class="action" href="https://github.com/hrazi/Claude4Garmin">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
@@ -165,6 +174,7 @@
         <a href="#plan"><b>02</b> Training plan</a>
         <a href="#sleep"><b>03</b> Sleep patterns</a>
         <a href="#miles"><b>04</b> Mileage</a>
+        <a href="#sources"><b>05</b> Data sources</a>
       </nav>
       <p class="note">Screenshots from the app with fictional training data and a sample conversation. Select any image to explore it up close.</p>
       <section class="story reverse" id="plan">
@@ -209,6 +219,53 @@
           <figcaption><span>Charts / Cumulative miles</span><a href="miles.webp">Enlarge ↗</a></figcaption>
         </figure>
       </section>
+      <section id="sources" aria-labelledby="sources-title">
+        <div class="kicker">05 / Data sources</div>
+        <h2 id="sources-title">One Tuesday, <em>four perspectives.</em></h2>
+        <p class="note">Explore September 15 through four app screenshots, all using fictional data.</p>
+        <div class="gallery">
+          <article>
+            <h3>Garmin</h3>
+            <p>Tuesday’s 2.5-mile run keeps a nine-week streak going. The weekly grid shows how easy runs, longer efforts and bike rides fit together.</p>
+            <figure>
+              <a class="shot" href="garmin.webp" aria-label="Enlarge the Garmin activity grid">
+                <img loading="lazy" src="garmin.webp" width="2120" height="1278" alt="Garmin activity grid with Tuesday’s easy run above the previous week’s three runs and one ride.">
+              </a>
+              <figcaption><span>Garmin / Weekly activities</span><a href="garmin.webp">Enlarge ↗</a></figcaption>
+            </figure>
+          </article>
+          <article>
+            <h3>Oura Ring 4</h3>
+            <p>The ring recorded a drop in median heart rate variability from 52 to 44 ms. Compare the readings in Open Health without adding them to Garmin totals.</p>
+            <figure>
+              <a class="shot" href="oura.webp" aria-label="Enlarge the Oura measurements">
+                <img loading="lazy" src="oura.webp" width="1840" height="974" alt="Seven days of Oura readings, including median heart rate, heart rate variability, ring temperature and the longest detected sleep window.">
+              </a>
+              <figcaption><span>Oura / Daily readings</span><a href="oura.webp">Enlarge ↗</a></figcaption>
+            </figure>
+          </article>
+          <article>
+            <h3>Apple Journal</h3>
+            <p>“My legs felt lighter on the way home.” On Mac, read the entry beside that day’s run and sleep stats. You choose which entries to share with the coach.</p>
+            <figure>
+              <a class="shot" href="journal.webp" aria-label="Enlarge the Apple Journal entry">
+                <img loading="lazy" src="journal.webp" width="1960" height="1014" alt="A sample entry titled The short loop was enough describes skipping strides after a late night, beside the 2.5-mile run.">
+              </a>
+              <figcaption><span>Apple Journal / Workout days</span><a href="journal.webp">Enlarge ↗</a></figcaption>
+            </figure>
+          </article>
+          <article>
+            <h3>Personal goals</h3>
+            <p>The runner is close to 15 miles a week but still short of eight hours of sleep. Both targets sit alongside the countdown to November’s 10K.</p>
+            <figure>
+              <a class="shot" href="goals.webp" aria-label="Enlarge the runner’s personal goals">
+                <img loading="lazy" src="goals.webp" width="1760" height="1064" alt="Goal progress shows 13.9 of 15 miles, 6.2 of 8 hours of sleep, the step goal met and 61 days until the 10K.">
+              </a>
+              <figcaption><span>Goals / Progress and race day</span><a href="goals.webp">Enlarge ↗</a></figcaption>
+            </figure>
+          </article>
+        </div>
+      </section>
     </div>
     <section id="setup">
       <div class="frame">
@@ -217,7 +274,7 @@
             <div class="kicker">Get started</div>
             <h2>Bring your <em>own data.</em></h2>
             <p>Set a race date or weekly mileage goal. Your AI coach uses your Garmin history and goal progress to put today’s workout in context.</p>
-            <p>On Mac, read Apple Journal entries alongside workouts from the same day. Experimental Oura Ring 4 support lets you compare Garmin and Oura readings in Open Health.</p>
+            <p>Apple Journal and experimental Oura Ring 4 Bluetooth sync are available on Mac.</p>
             <p>The app runs on your computer. Coaching sends relevant data to your AI provider. Oura coaching is separate and asks permission each time. You choose which journal entries to share.</p>
             <a class="action" href="https://github.com/hrazi/Claude4Garmin">View the project <span aria-hidden="true">↗</span></a>
           </div>
