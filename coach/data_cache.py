@@ -139,9 +139,14 @@ def merge(cached_health: dict, new_health: dict, days_back: int) -> dict:
     result = dict(cached_health)
 
     # Per-day lists — merge by date, trim to window, sort most-recent-first
-    for key in ("daily_stats", "sleep", "hrv", "training_readiness"):
+    for key in ("daily_stats", "sleep", "hrv", "training_readiness",
+                "heart_rate_intraday", "activity_intraday"):
         by_date = {e["date"]: e for e in cached_health.get(key, [])}
-        by_date.update({e["date"]: e for e in new_health.get(key, [])})
+        for entry in new_health.get(key, []):
+            old = by_date.get(entry["date"])
+            if entry.get("error") and old and not old.get("error"):
+                continue
+            by_date[entry["date"]] = entry
         result[key] = sorted(
             (e for e in by_date.values() if e.get("date", "") >= cutoff),
             key=lambda e: e["date"],
@@ -178,4 +183,7 @@ def merge(cached_health: dict, new_health: dict, days_back: int) -> dict:
             result[key] = new_health[key]
 
     result["fetch_date"] = new_health.get("fetch_date") or cached_health.get("fetch_date")
+    if "data_sources" in new_health:
+        result["data_sources"] = new_health["data_sources"]
+        result["personal_api_fallbacks"] = new_health.get("personal_api_fallbacks", {})
     return result

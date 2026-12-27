@@ -61,7 +61,7 @@
     listeners.forEach(fn => { try { fn(next); } catch (e) {} });
     // Persist for the coach. Failure is non-fatal: the UI is already correct.
     // Callers whose own form already writes the setting pass persist:false.
-    if (opts && opts.persist === false) return;
+    if (global.GARMIN_READ_ONLY || (opts && opts.persist === false)) return;
     fetch('/api/units', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

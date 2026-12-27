@@ -27,6 +27,7 @@ import coach.credentials_manager as cm
 from coach.setup_ui import run_setup_wizard, show_status, clear_credentials
 from coach.garmin_client import get_garmin_client, fetch_health_data, format_health_summary
 from coach.claude_client import ClaudeCoach
+from coach.settings_manager import load_settings
 
 console = Console()
 
@@ -162,7 +163,10 @@ def main() -> None:
     console.print("\n" + "─" * 52)
 
     # --- Start coaching session ---
-    coach = ClaudeCoach(health_summary=summary)
+    coach = ClaudeCoach(
+        health_summary=summary,
+        copilot_fallback_enabled=load_settings().get("copilot_fallback_enabled", False),
+    )
     console.print("\n[bold]Your health coach is ready![/bold]")
     console.print("[dim]Commands: 'reset' = clear chat history | 'quit' = exit[/dim]\n")
 

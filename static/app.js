@@ -290,39 +290,63 @@ async function restoreConversation() {
 async function resetConversation() {
   if (isStreaming) return;
   if (!confirm("Clear this conversation? Your coach will forget what you've discussed.")) return;
-  await fetch("/api/reset", { method: "POST" });
+  try {
+    const response = await fetch("/api/reset", { method: "POST" });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || "Could not reset the conversation.");
+    }
+  } catch (error) {
+    alert(error.message);
+    return;
+  }
 
   // Clear all messages except the initial greeting
   messagesEl.innerHTML = "";
   appendMessage("coach", "Conversation reset. What would you like to explore?");
 }
 
-// ── Refresh Garmin data ───────────────────────────────────────────────
+// ── Refresh data ──────────────────────────────────────────────────────
 
 async function refreshData() {
-  if (isStreaming) return;
-  refreshBtn.textContent = "Refreshing…";
+  if (isStreaming || refreshBtn.disabled) return;
+  const label = refreshBtn.querySelector(".btn-text");
+  label.textContent = "Refreshing…";
   refreshBtn.disabled = true;
-
-  const res = await fetch("/api/refresh", { method: "POST" });
-  const data = await res.json();
-
-  refreshBtn.textContent = "↺ Refresh data";
-  refreshBtn.disabled = false;
-
-  if (data.ok) {
-    // Fetch fresh sidebar HTML and swap it in — no page reload, conversation preserved.
-    // Tab switching uses event delegation on the sidebar element so no re-binding needed.
-    try {
-      const html = await fetch("/api/sidebar-html").then(r => r.text());
-      document.getElementById("sidebar").innerHTML = html;
-    } catch {
-      // Sidebar update failed — data is still fresh on the server side
+  refreshBtn.setAttribute("aria-busy", "true");
+  try {
+    const res = await fetch("/api/refresh", { method: "POST" });
+    if (!res.ok) throw new Error("Refresh request failed");
+    const data = await res.json();
+    const results = [data.ok ? "✓ Garmin data refreshed." : `⚠ Garmin refresh failed: ${data.error || "Unknown error"}`];
+    if (data.oura) {
+      const { state, error, open_health } = data.oura;
+      if (state !== "imported") {
+        results.push(`⚠ Oura: ${error || "Sync incomplete. Check Settings > Oura Ring."}`);
+      } else if (open_health === "error" || open_health === "busy") {
+        results.push("✓ Oura synced locally. ⚠ Open Health transfer pending. Retry in Settings > Oura Ring.");
+      } else {
+        results.push(open_health === "updated" ? "✓ Oura synced to Open Health." : "✓ Oura synced locally.");
+      }
+    }
+    if (data.ok) {
+      document.getElementById("trends").dispatchEvent(new Event("refresh"));
+      try {
+        const sidebar = await fetch("/api/sidebar-html");
+        if (sidebar.ok) document.getElementById("sidebar").innerHTML = await sidebar.text();
+      } catch {
+        // Sidebar update failed — data is still fresh on the server side
+      }
     }
     closeSidebar();
-    appendMessage("coach", "✓ Garmin data refreshed.");
-  } else {
-    appendMessage("coach", `⚠ Refresh failed: ${data.error || "Unknown error"}`);
+    appendMessage("coach").textContent = results.join(" ");
+    scrollToBottom();
+  } catch {
+    appendMessage("coach", "⚠ Could not confirm the refresh. Check your connection and try again.");
+  } finally {
+    label.textContent = "Refresh data";
+    refreshBtn.disabled = false;
+    refreshBtn.removeAttribute("aria-busy");
   }
 }
 

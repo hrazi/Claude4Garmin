@@ -20,6 +20,8 @@ from garminconnect import (
 
 from .analytics import encode_stress_samples
 from .paths import user_data_dir
+from .personal_garmin import hybrid_if_enabled
+from .garmin_timeseries import heart_rate_day, activity_day
 
 # Directory where garth saves OAuth session tokens
 SESSION_DIR = user_data_dir() / ".garth_session"
@@ -250,7 +252,7 @@ def get_garmin_client(email: str, password: str) -> Garmin:
         try:
             client = Garmin()
             client.login(str(SESSION_DIR))
-            return client
+            return hybrid_if_enabled(client)
         except Exception:
             pass  # Session expired or invalid — fall through to fresh login
 
@@ -261,7 +263,7 @@ def get_garmin_client(email: str, password: str) -> Garmin:
     SESSION_DIR.mkdir(exist_ok=True)
     client.login(tokenstore=str(SESSION_DIR))
 
-    return client
+    return hybrid_if_enabled(client)
 
 
 # ---------------------------------------------------------------------------
@@ -480,14 +482,29 @@ def _normalize_activity(act: dict) -> dict:
         "calories":         _get(act, "calories"),
         "elevation_gain":   _get(act, "elevationGain"),
         "avg_power":        _get(act, "averagePower"),
-        "avg_cadence":      _get(act, "averageCadence"),
+        "avg_cadence":      next((act[k] for k in (
+            "averageCadence", "averageRunningCadenceInStepsPerMinute",
+            "averageBikingCadenceInRevPerMinute") if act.get(k) is not None), None),
+        "cadence_unit": ("rpm" if _get(act, "averageCadence") is None
+                         and _get(act, "averageRunningCadenceInStepsPerMinute") is None
+                         and _get(act, "averageBikingCadenceInRevPerMinute") is not None
+                         else "spm" if _get(act, "averageCadence") is None
+                         and _get(act, "averageRunningCadenceInStepsPerMinute") is not None else None),
         "avg_speed_mps":    _get(act, "averageSpeed"),
+        "aerobic_training_effect": _get(act, "aerobicTrainingEffect"),
+        "anaerobic_training_effect": _get(act, "anaerobicTrainingEffect"),
+        "training_load": _get(act, "activityTrainingLoad"),
+        "estimated_water_loss_ml": _get(act, "waterEstimated"),
+        "stride_length_cm": _get(act, "avgStrideLength"),
+        "steps": _get(act, "steps"),
+        "hr_zone_seconds": {str(n): act[f"hrTimeInZone_{n}"] for n in range(1, 6)
+                            if act.get(f"hrTimeInZone_{n}") is not None},
     }
 
 
 def fetch_activity_history(
     client,
-    limit: int = 3000,
+    limit: int | None = None,
     page_size: int = 100,
 ) -> list[dict]:
     """
@@ -501,16 +518,21 @@ def fetch_activity_history(
     """
     activities: list[dict] = []
     start = 0
-    while len(activities) < limit:
+    seen = set()
+    while limit is None or len(activities) < limit:
         batch = client.get_activities(start, page_size)
         if not batch:
             break
+        ids = {str(act.get("activityId")) for act in batch if act.get("activityId")}
+        if not ids or not (ids - seen):
+            raise RuntimeError("Activity pagination repeated a page; keeping the cached history.")
         for act in batch:
+            if str(act.get("activityId")) in seen:
+                continue
             activities.append(_normalize_activity(act))
-        if len(batch) < page_size:
-            break
-        start += page_size
-    return activities[:limit]
+        seen.update(ids)
+        start += len(batch)
+    return activities if limit is None else activities[:limit]
 
 
 # ---------------------------------------------------------------------------
@@ -737,6 +759,8 @@ def fetch_health_data(
     date_range = specific_dates if specific_dates is not None else [
         today - timedelta(days=i) for i in range(days_back)
     ]
+    if fetch_daily and hasattr(client, "prefetch_daily"):
+        client.prefetch_daily([day.isoformat() for day in date_range])
 
     health_data: dict = {
         "fetch_date": today.isoformat(),
@@ -748,6 +772,8 @@ def fetch_health_data(
         "training_status": None,
         "body_composition": [],
         "stress_intraday": [],
+        "heart_rate_intraday": [],
+        "activity_intraday": [],
     }
 
     for day in date_range:
@@ -772,6 +798,14 @@ def fetch_health_data(
                 stats = {"date": date_str, "error": str(e)}
 
             health_data["daily_stats"].append(stats)
+            for key, method, normalize in (
+                ("heart_rate_intraday", client.get_heart_rates, heart_rate_day),
+                ("activity_intraday", client.get_steps_data, activity_day),
+            ):
+                try:
+                    health_data[key].append(normalize(date_str, method(date_str)))
+                except Exception:
+                    health_data[key].append({"date": date_str, "error": "Intraday fetch failed"})
 
             # --- Intraday stress (one sample per 3 min) ---
             # Rides on the daily-stats toggle because it is the same metric at
@@ -941,6 +975,9 @@ def fetch_health_data(
     if fetch_readiness:
         fill_readiness_estimates(health_data)
 
+    if hasattr(client, "source_counts"):
+        health_data["data_sources"] = dict(client.source_counts)
+        health_data["personal_api_fallbacks"] = dict(client.fallback_reasons)
     return health_data
 
 

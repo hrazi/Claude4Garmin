@@ -33,16 +33,17 @@ GROUPS: dict[str, tuple[str, ...]] = {
     "swim":     ("lap_swimming", "open_water_swimming", "swimming"),
     "walk":     ("walking", "hiking"),
     "strength": ("strength_training", "indoor_cardio", "elliptical", "yoga", "pilates"),
+    "journal":  ("journal",),
 }
 
 GROUP_LABELS = {
     "run": "Run", "ride": "Ride", "swim": "Swim",
-    "walk": "Walk & hike", "strength": "Gym",
+    "walk": "Walk & hike", "strength": "Gym", "journal": "Journal",
 }
 
 ICONS = {
     "run": "🏃", "ride": "🚴", "swim": "🏊", "walk": "🥾",
-    "strength": "🏋️", "other": "•",
+    "strength": "🏋️", "journal": "📓", "other": "•",
 }
 
 # Plausible average speed in m/s per group. Garmin occasionally logs a
@@ -161,6 +162,13 @@ def summarize(a: dict) -> dict:
         "elevation_gain":  _num(a.get("elevation_gain")),
         "avg_power":       _num(a.get("avg_power")),
         "avg_cadence":     _num(a.get("avg_cadence")),
+        "cadence_unit":    a.get("cadence_unit"),
+        "aerobic_training_effect": _num(a.get("aerobic_training_effect")),
+        "anaerobic_training_effect": _num(a.get("anaerobic_training_effect")),
+        "training_load": _num(a.get("training_load")),
+        "estimated_water_loss_ml": _num(a.get("estimated_water_loss_ml")),
+        "stride_length_cm": _num(a.get("stride_length_cm")),
+        "steps": _num(a.get("steps")),
         # Hand-entered sessions must stay visibly distinguishable from recorded
         # ones: they carry no device measurement behind them, and the athlete
         # should never have to guess which figures were typed in.
@@ -226,6 +234,9 @@ def query(activities: list[dict], *, group: str = "", year: str = "",
                 if q in r["name"].lower() or q in r["type_label"].lower()]
 
     key = SORTS.get(sort, SORTS["date"])
+    if sort == "date" and any(r["group"] == "journal" for r in rows):
+        # Stable secondary sort interleaves entries and workouts on the same day.
+        rows.sort(key=lambda r: (r["start_time"] or "")[11:19], reverse=desc)
     # Two demotions, both so a ranking never gets won by a number that isn't
     # trustworthy. First: rows missing the sort value sink to the bottom either
     # way, rather than masquerading as the fastest or the longest. Second: pace
@@ -364,6 +375,12 @@ def detail_payload(activity: dict, detail: dict | None) -> dict:
     detail = detail or {}
     summary = summarize(activity)
     zones = parse_hr_zones(detail)
+    if not zones and activity.get("hr_zone_seconds"):
+        zones = parse_hr_zones({"hr_zones": [
+            {"zoneNumber": int(n), "secsInZone": seconds}
+            for n, seconds in activity["hr_zone_seconds"].items()
+            if str(n) in ("1", "2", "3", "4", "5") and isinstance(seconds, (int, float))
+        ]})
     power = parse_power_zones(detail)
     laps = parse_splits(detail, summary["group"])
     sets_ = parse_exercise_sets(detail)
@@ -459,6 +476,8 @@ def weekly_streaks(rows: list[dict], today: date | None = None) -> dict:
 
     active = set()
     for r in rows:
+        if r.get("group") == "journal":
+            continue
         day = _parse_day(r.get("date"))
         if day is not None:
             active.add(_monday_of(day))

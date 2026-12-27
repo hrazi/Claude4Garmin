@@ -36,9 +36,209 @@ On startup, the app connects to your Garmin Connect account, fetches your health
 
 Claude maintains the full conversation history so follow-up questions work naturally. You can also switch to Google Gemini as the AI backend in Settings → Connection.
 
+### Optional Copilot CLI fallback for Claude
+
+If Claude exhausts its API credits or encounters rate limits, connection failures,
+or server errors, the app can use a separately authenticated GitHub Copilot CLI.
+Install the official `copilot` executable, then authenticate with your own account:
+
+```sh
+COPILOT_HOME="$HOME/.copilot-garmin" copilot login
+```
+
+Create `~/.copilot-garmin/settings.json` with:
+
+```json
+{"disableAllHooks": true, "memory": false, "ide": {"autoConnect": false}}
+```
+
+Enable **Use GitHub Copilot CLI when Claude reaches its API limit** under
+Settings → Connection → AI Provider. Leave this dedicated CLI home free of
+plugins, extensions, skills, hooks, and MCP servers; the app refuses these
+integrations. It runs from a temporary empty directory with a nonmatching tool
+allowlist and custom instructions disabled. No API tokens are copied or extracted.
+The executable must be on the app's PATH (or at `~/.local/bin/copilot`).
+
+Fallback is off by default and applies to Claude chat, weekly reviews, the CLI,
+and daily digests. Gemini and background memory extraction are unchanged.
+Authentication failures and malformed requests do not trigger fallback, except
+Anthropic's specific insufficient-credit response. Once any Claude text has
+streamed, failures are reported rather than producing a second provider's answer.
+Copilot replies are buffered until completion, time out after 120 seconds, and
+are visibly labelled; the existing chat history and persona are preserved.
+
+**Privacy and billing:** enabling this sends the coaching system context and
+active conversation through Copilot, subject to your account's model access,
+allowance, and organization policies. Copilot uses Auto model routing, not the
+Anthropic model selected in the app. Its session files remain under
+`~/.copilot-garmin`, separate from coding sessions, and may contain that context.
+The app's Anthropic token monitor does not report Copilot credits; check Copilot
+usage separately. Revoking login, a missing executable, and exhausted Copilot
+allowance are surfaced as errors, not empty successful answers.
+
 ---
 
 ## Before you start — what you'll need
+
+### Local Oura Ring 4 (experimental)
+
+Open **Settings → Oura Ring** on this Mac. The old `/oura` shortcut redirects
+to `/settings#oura`. This uses the Python
+Bluetooth transport from `Th0rgal/open_oura` pinned to
+`ef5d6c3ac1b22e320a096dcfe4480fc10907ef6f`; its Rust client could not be built
+on this machine because Rust package downloads failed TLS validation. TLS was
+not disabled. The Python helper verifies the upstream protocol file's hash
+before importing it.
+
+Setup requires `bleak>=0.22,<1` and `pycryptodome>=3.20,<4` in the isolated
+environment, installed from the pinned upstream `requirements.txt`. On macOS,
+Bluetooth must be on and permission granted to the background Garmin/Python
+process as well as the interactive terminal. A working terminal scan does not
+prove that the LaunchAgent has permission. The dashboard reports this failure
+without using another process to bypass it.
+
+Device setup lives under **gitignored `data/oura/`**: `ring.key` (16-byte hex,
+mode 0600), `config.json` (verified Bluetooth address and serial), `oura.db`
+(raw history and decoded measurements), and an isolated `python-env/`.
+Do not move the key into source, logs, a URL, AI prompts or Vercel.
+The helper only connects to the configured device and checks its serial after
+authentication. The web app has no reset, pairing, firmware or feature-mode
+endpoint.
+
+**Sync ring over Bluetooth** aligns its clock, requests non-forced sleep
+postprocessing, and reads legacy Ring 4 history in bounded batches. Each batch
+and cursor commit atomically; incomplete batches do not advance the cursor.
+The live event tail is explicitly reported and resumed next time. Unsupported
+records stay raw for future decoding. A reset means old unsynced history is
+gone, not something the importer can recover. Resetting also restores profile
+defaults; this bridge does not estimate calorie/scores from those defaults.
+
+The page shows supported, reliably dated HR/HRV and ring-temperature sample
+medians, detected sleep windows and raw-event coverage. It does **not** fabricate
+official Oura scores, turn raw SpO2 ratios into percentages, treat download time
+as measurement time, or combine ring data with Garmin's totals/readiness.
+UTC day grouping and the conservative timestamp decoder are labelled; nights
+with missing or inconsistent clock anchors are withheld. HRV and sleep need
+worn overnight data. SpO2 automatic recording is enabled only with explicit
+permission; enabling recording does not guarantee a validated percentage series.
+
+Data viewing and Bluetooth syncing are local. **AI coaching is not offline**:
+each Oura question requires consent to send the last seven daily summaries,
+freshness and the question to the configured provider (including Copilot
+fallback). Its separate conversation stays in `data/oura/`, never in Garmin's
+memory/review pipeline or snapshot payload. The `/oura` and `/api/oura*` routes
+are loopback-only; cloud snapshot routes and assets explicitly exclude them.
+### Automatic local Open Health handoff
+
+In **Settings → Oura Ring → Open Health comparison & hourly sync**, enable the
+local handoff and optionally hourly Oura sync. The local `open_health_repository`
+setting must point to the installed Open Health checkout, with its separate
+`local/oura.db` and `local/build-artifacts/oura` decoder. This Mac uses the
+`com.hrazi.oura-hourly` LaunchAgent (`StartInterval=3600`, no wake or KeepAlive).
+The job calls the existing collector API, not a competing Bluetooth implementation.
+Pause hourly sync before investigating an iPhone connection. Other local
+Bluetooth operations share a file lock; an unavailable ring is reported separately
+from an authentication or handoff failure. The settings toggle stops future
+scheduled attempts; a sync already in progress may finish.
+
+Successful Oura syncs merge a consistent SQLite snapshot into Open Health using
+one transaction. Native decoding happens on the copy before the merge; existing
+target-only events, profile and adjustments remain. Repeated handoffs are
+idempotent, and one predecessor database backup stays locally. A failed merge
+does not turn a successful ring sync into data loss: its separate error is shown.
+
+Successful Garmin refreshes export 90 days of allowlisted numeric health metrics
+and the full cached activity history to `open_health/local/garmin.json` using
+atomic replacement. Manual entries remain labelled. Credentials, journal text,
+profile settings, GPS and chat history are not exported. No cloud upload is added.
+Open Health integrates these into its existing dashboard at `/`: blue/solid Garmin, purple/dashed Oura,
+independent source toggles, units, dates and coverage. Actual timestamped Garmin
+heart-rate readings and activity intervals are also fetched and retained for
+90 days. Heart rate uses matching Garmin/Oura bars on ONE time/BPM axis;
+activity uses ONE overlay of steps per 15 minutes (Garmin recorded, Oura
+estimated). Daily aggregates are never expanded into fabricated intraday lines.
+HRV shares a chart; unlike sleep definitions stay labelled. No sources are
+averaged, and missing values never become zeros. The iPhone app is unchanged.
+
+**Transfer saved data now** retries the local handoff without a new Bluetooth
+scan. Source freshness, per-source transfer failures and hourly status are shown
+in Settings and the comparison view. If the collector app is stopped, hourly
+attempts report it unavailable instead of launching a second collector.
+
+### Private online companion (optional)
+
+**Garmin Personal API (optional hybrid sync):** store a personal key in the OS
+Keychain with `python -m keyring set garmin-health-coach garmin_personal_api_key`,
+then enable **Prefer Garmin Personal API** in Data Sync settings. Never commit
+the key or put it in a snapshot. `GARMIN_PERSONAL_API_KEY` is also supported for
+headless environments. Tokens stay in memory and requests use Garmin's official
+Personal API host. The official API supplies verified daily, sleep, HRV and
+activity data; legacy access continues supplying stress timelines, readiness,
+training status, body composition (weight-unit parity remains unverified) and
+enrichments. Official errors fall back to legacy; missing readings remain missing.
+
+**Import all activities + refresh 90 days** performs a full refresh instead of the
+normal incremental refresh. Activity pagination continues to an empty page,
+without the previous 3,000-activity cap. Repeated pages fail instead of looping;
+cached activity IDs are merged, never discarded for a truncated fetch.
+Additional activity fields include sport-specific cadence, stride length in cm,
+steps, aerobic/anaerobic training effect, training load, estimated water loss in
+mL, and HR-zone seconds. They are retained locally and displayed in activity
+details, including online snapshots. No original FIT files are downloaded.
+
+The Mac remains the authoritative app. The online companion contains a frozen,
+read-only snapshot, so its pages continue working when the Mac is off. It
+includes charts, analytics, searchable/paged activity history and weekly grids,
+cached activity details, goals, the saved training plan, check-in ratings/habits,
+fuelling and saved reviews. A banner identifies the capture time and the
+Garmin data date; "today", progress, streaks and advice refer to that snapshot.
+
+The cloud deployment has no Garmin or AI client. Its small, stateless Python
+handler reads immutable bundled display data and runs the existing pure activity
+filter/sort helpers. No live connection to your Mac or cloud database is needed.
+Editing, refreshing, AI chat and enrichment fetching are disabled online.
+Unit switches and display filters work without changing the Mac's preferences.
+
+**Private access is mandatory.** Create a dedicated Vercel project and set
+Vercel Authentication to **All Deployments**, including production domains.
+Sign in to the Vercel CLI on the Mac. Configure these local settings:
+
+```json
+{
+  "snapshot_project_id": "prj_YOUR_PROJECT",
+  "snapshot_team_id": "team_YOUR_TEAM",
+  "snapshot_auto_publish": false
+}
+```
+
+Use **Settings → Private online companion** to enable automatic publication.
+Project ID, team ID and `ssoProtection.deploymentType=all` are verified before
+every upload. Preview-only protection is rejected. Test with synthetic data and
+verify anonymous production, preview, and API requests require login first.
+The Vercel CLI must be on the app's PATH (or `/opt/homebrew/bin/vercel` or
+`~/.local/bin/vercel`).
+
+After a successful Garmin refresh, the app waits for activity enrichment,
+refreshes the full activity history, builds the snapshot and publishes in the
+background. Concurrent requests share one worker and queue a latest-data pass.
+Refresh or build failures do not replace the previous successful deployment.
+Status, errors, the last successful capture time and the private URL appear in
+local Settings. **Publish current snapshot** also republishes cached enrichment
+you opened since the last refresh. Turning the switch off stops future queued
+uploads; a deployment already underway can still finish.
+
+Only an isolated, allowlisted bundle is uploaded, never the working repository
+or `data/` directory. Credentials, Garmin/CLI tokens, chat history, AI memory,
+GPS coordinates, free-text journal notes and manual activity notes are excluded.
+Health metrics, goal labels, habit names and saved review text **are included**.
+The copies are stored in your Vercel account, including historical deployments,
+until removed there. Protect that account and keep All Deployments protection on.
+The publisher refuses new uploads if protection changes, but cannot retroactively
+protect old uploads if you disable protection in Vercel.
+
+The online handler sets private/no-store and noindex headers, rejects mutating
+HTTP methods, and serves only allowlisted pages/assets/APIs. Its bundled data
+file is not a public static file. Vercel usage and deployment quotas still apply.
 
 You need two things before installing:
 
@@ -169,9 +369,46 @@ The sidebar on the left shows your current data — training status, daily stats
 
 | Button | What it does |
 |---|---|
-| **Refresh data** | Re-fetch your latest Garmin data without restarting |
+| **Refresh data** | Refresh Garmin and sync the paired Oura ring over Bluetooth on this Mac. Each reports its own result, independently of the hourly schedule. |
 | **Reset conversation** | Clear the chat history and start fresh (your data stays loaded) |
 | **Settings** | Update credentials, change what data is synced, manage skills |
+
+### Apple Journal (optional, Mac only)
+
+Open **Daily → Apple Journal** on the Mac running Coach. **Workout days only**
+shows entries alongside activities recorded on the same local date. Select a
+workout to see its details. Sleep, HRV, resting heart rate and steps appear
+when available in Garmin's recent history.
+
+Coach uses [journal-cli](https://github.com/omarshahine/apple-journal-cli)
+in read-only mode. Install it with `brew install omarshahine/tap/journal-cli`
+and run `journal-cli doctor` to check terminal access. Background Coach runs
+separately and doesn't inherit that permission.
+
+For background access on macOS, run `.venv/bin/python scripts/journal_reader.py --install`
+from the project directory. This builds a locally signed **Garmin Journal Reader.app**
+with a copy of the installed CLI and registers a per-user, on-demand LaunchAgent.
+In **System Settings → Privacy & Security → Full Disk Access**, add
+`~/Applications/Garmin Journal Reader.app`, not Python or pip. This grant covers
+the whole disk. The reader only accepts `list` and `show` on a private Unix socket
+under `~/Library/Application Support/GarminJournalReader`. Other processes running
+as your user can also query that socket. No network listener is added.
+
+Restart Coach if it was already running when you updated its code, then
+refresh the tab. Coach skips drafts and keeps entries out of regular chats,
+memory, online snapshots and LAN views.
+
+**Ask with Journal** under the Coach message box opens a separate, one-question
+view. Choose entries from the last 30 local calendar days and preview them on
+your Mac alongside 30 days of available fitness readings, workouts and check-in
+ratings. Edit or remove anything before sharing. Only when you approve and
+send does the displayed AI provider receive your question and edited preview.
+Its data policy applies. With Claude and Copilot fallback enabled, separately
+check **Allow GitHub Copilot fallback** for each question to let Copilot receive
+the same edited preview and question if Claude hits a credit, rate or service
+limit. Editing or sending clears both approvals. Coach keeps the exchange out
+of chat history and future questions, but the Copilot CLI may retain a local
+session copy in `~/.copilot-garmin`.
 
 ### The `/` skill picker
 

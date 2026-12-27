@@ -275,7 +275,7 @@ def build_hr_zones(activities: list, details: dict, days: int = 120) -> dict:
     Per-activity and per-week time-in-zone, plus the easy/hard split.
 
     `details` is the activity_details cache keyed by activity_id; only
-    activities with a cached `hr_zones` payload can be charted.
+    activities with a cached `hr_zones` payload or summary zone times can be charted.
     """
     cutoff = (date.today() - timedelta(days=days)).isoformat()
     details = details or {}
@@ -292,7 +292,12 @@ def build_hr_zones(activities: list, details: dict, days: int = 120) -> dict:
         entry = details.get(str(a.get("activity_id"))) or {}
         zones = entry.get("hr_zones")
         if not isinstance(zones, list) or not zones:
-            continue
+            zones = [{"zoneNumber": int(n), "secsInZone": seconds}
+                     for n, seconds in (a.get("hr_zone_seconds") or {}).items()
+                     if str(n) in ("1", "2", "3", "4", "5")
+                     and isinstance(seconds, (int, float))]
+            if not zones:
+                continue
 
         mins = {}
         total = 0.0

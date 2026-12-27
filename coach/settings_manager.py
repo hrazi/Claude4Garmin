@@ -86,6 +86,14 @@ DEFAULTS: dict = {
     # AI Provider
     "ai_provider": "claude",
     "ai_model":    "claude-sonnet-4-6",
+    "copilot_fallback_enabled": False,
+    "snapshot_auto_publish": False,
+    "snapshot_project_id": "",
+    "snapshot_team_id": "",
+    "garmin_personal_api_enabled": False,
+    "open_health_link_enabled": False,
+    "open_health_repository": "",
+    "oura_hourly_sync_enabled": False,
     # Activity detail enrichments — fetched once per activityId, stored locally
     "activity_detail_hr_zones":      True,
     "activity_detail_splits":        True,

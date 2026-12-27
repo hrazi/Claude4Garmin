@@ -5,28 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Garmin Health Coach</title>
   <link rel="stylesheet" href="{{ static_url('style.css') }}" />
+  <link rel="stylesheet" href="{{ static_url('home.css') }}" />
   <!-- marked.js for rendering Claude's markdown responses -->
   <script src="https://cdn.jsdelivr.net/npm/marked@9/marked.min.js"></script>
 </head>
-<body>
+<body class="coach-home">
 
   <!-- ── Header ─────────────────────────────────────────────────────── -->
   <header class="header">
     <div class="header-left">
       <button class="btn-sidebar-toggle" id="btn-sidebar-toggle" title="Show health data">☰ Data</button>
-      <span class="header-icon">❤</span>
+      <svg class="coach-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="10" fill="#102943"/>
+        <path d="M4 17h6l4-10 5 18 3-8h6" stroke="#5eedc1" fill="none" stroke-width="2.4" stroke-linejoin="round"/>
+      </svg>
       <span class="header-title">Garmin Health Coach</span>
     </div>
     <div class="header-right">
-      <button class="btn-ghost" id="btn-refresh" title="Re-fetch Garmin data">↺ <span class="btn-text">Refresh data</span></button>
-      <a href="/charts" class="btn-ghost">📈 <span class="btn-text">Charts</span></a>
-      <a href="/analytics" class="btn-ghost">🔬 <span class="btn-text">Analytics</span></a>
-      <a href="/activities" class="btn-ghost">📋 <span class="btn-text">Activities</span></a>
-      <a href="/daily" class="btn-ghost">📅 <span class="btn-text">Daily</span></a>
-      <a href="/plan" class="btn-ghost">🗺 <span class="btn-text">Plan</span></a>
-      <a href="/goals" class="btn-ghost">🎯 <span class="btn-text">Goals</span></a>
-      <a href="/review" class="btn-ghost">📝 <span class="btn-text">Review</span></a>
-      <a href="/settings" class="btn-ghost">⚙ <span class="btn-text">Settings</span></a>
+      <button class="btn-ghost" id="btn-refresh"
+              title="Refresh Garmin data{% if refresh_oura %} and sync Oura over Bluetooth{% endif %}">↺ <span class="btn-text">Refresh data</span></button>
+      {% include "_coach_tabs.html" %}
     </div>
   </header>
 
@@ -40,6 +38,40 @@
 
     <!-- Chat panel -->
     <main class="chat-panel">
+
+      <section class="trends" id="trends" aria-label="Coach highlights" aria-roledescription="carousel" hidden>
+        <div class="trends-toolbar">
+          <button id="trends-toggle" aria-controls="highlights-body" aria-expanded="true">
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="2" fill="none"/>
+            </svg>
+            <span id="highlights-title" aria-live="polite">Garmin trends</span>
+          </button>
+          <time id="trends-date"></time>
+          <div class="highlights-dots" aria-label="Choose a panel" role="group">
+            <button aria-label="Garmin trends"></button>
+            <button aria-label="Goals"></button>
+            <button aria-label="Daily"></button>
+          </div>
+          <div class="trends-ranges" role="group" aria-label="Trend range">
+            {% for days in (7, 14, 30) %}
+            <button data-days="{{ days }}" aria-label="{{ days }} days">{{ days }}d</button>
+            {% endfor %}
+          </div>
+          <a href="/charts" class="trends-link">All charts ↗</a>
+        </div>
+        <div id="highlights-body">
+          <button class="highlights-arrow" id="highlights-prev" aria-label="Previous panel">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13 4-6 6 6 6"/></svg>
+          </button>
+          <div id="trends-grid" role="slider" tabindex="0" aria-label="Inspect daily Garmin readings"
+               aria-valuemin="0" title="Hover, tap, or use the arrow keys to compare days"></div>
+          <div id="highlights-summary" aria-live="polite" hidden></div>
+          <button class="highlights-arrow" id="highlights-next" aria-label="Next panel">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg>
+          </button>
+        </div>
+      </section>
 
       <!-- Proactive alerts banner (populated from /api/insights) -->
       <div id="alerts-banner" style="display:none; flex-direction:column;"></div>
@@ -120,6 +152,9 @@
           <button class="btn-send" id="btn-send">Send</button>
         </div>
         <div class="input-actions">
+          {% if local_journal %}
+          <a class="btn-link" href="/daily?tab=apple#ask-coach">📓 Ask with Journal</a>
+          {% endif %}
           <button class="btn-link" id="btn-reset">↺ Reset conversation</button>
         </div>
       </div>
@@ -130,6 +165,8 @@
   <!-- Backdrop for mobile sidebar overlay -->
   <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
+  <script src="{{ static_url('units.js') }}"></script>
+  <script src="{{ static_url('home-trends.js') }}"></script>
   <script src="{{ static_url('app.js') }}"></script>
   <script>
     // Proactive alerts banner (#5) — non-blocking, styled by severity.

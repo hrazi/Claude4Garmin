@@ -29,6 +29,7 @@
     <div class="header-left"><span class="header-icon">📝</span><span class="header-title">Weekly Review</span></div>
     <div class="header-right">
       <a href="/" class="btn-ghost">💬 <span class="btn-text">Coach</span></a>
+      {% include "_open_health_tab.html" %}
       <a href="/charts" class="btn-ghost">📈 <span class="btn-text">Charts</span></a>
       <a href="/analytics" class="btn-ghost">🔬 <span class="btn-text">Analytics</span></a>
       <a href="/activities" class="btn-ghost">📋 <span class="btn-text">Activities</span></a>
@@ -65,17 +66,23 @@
       }).join("") + '</div>';
     }
     function card(r) {
+      const reviewText = window.GARMIN_READ_ONLY
+        ? String(r.text || "").replace(/[&<>"']/g, c =>
+            ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))
+        : marked.parse(r.text || "");
       return '<div class="r-card">'+
         '<div class="r-week">Week of '+r.week_start+' – '+r.week_end+'</div>'+
         '<div class="r-when">Generated '+new Date(r.generated_at).toLocaleString()+'</div>'+
         statBlock(r.stats||{})+
-        '<div class="r-text">'+marked.parse(r.text||"")+'</div></div>';
+        '<div class="r-text">'+reviewText+'</div></div>';
     }
     async function load() {
       const { reviews } = await (await fetch("/api/weekly-review")).json();
       const list = document.getElementById("r-list");
       list.innerHTML = reviews.length ? reviews.map(card).join("")
-        : '<div class="r-empty">No reviews yet. Generate your first weekly review above.</div>';
+        : '<div class="r-empty">' + (window.GARMIN_READ_ONLY
+          ? 'No reviews in this snapshot. Generate one in the app on your Mac.'
+          : 'No reviews yet. Generate your first weekly review above.') + '</div>';
     }
     document.getElementById("r-gen").onclick = async () => {
       const b = document.getElementById("r-gen");

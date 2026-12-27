@@ -1,0 +1,22 @@
+.snapshot-banner {
+  background: #fff5d9; color: #654900; border-bottom: 1px solid #dec579;
+  padding: 12px 20px; line-height: 1.5; font-size: 13px;
+  position: sticky; top: 0; z-index: 300;
+}
+.snapshot .header { position: relative; top: auto; flex-wrap: wrap; height: auto; min-height: 56px; }
+.snapshot .header-right { flex-wrap: wrap; }
+.snapshot .ch-wrap, .snapshot .an-wrap, .snapshot .a-wrap,
+.snapshot .g-wrap, .snapshot .p-wrap, .snapshot .r-wrap, .snapshot .d-wrap { padding-top: 24px; }
+.snapshot #a-refresh, .snapshot #a-add, .snapshot #a-del,
+.snapshot #g-add, .snapshot .g-del, .snapshot #gen, .snapshot #del,
+.snapshot #mode, .snapshot #r-gen, .snapshot #an-backfill,
+.snapshot .h-del, .snapshot .h-add, .snapshot .h-sugg, .snapshot #j-note { display: none !important; }
+.snapshot [aria-disabled="true"] { cursor: default; }
+.snapshot .h-check, .snapshot .j-dot { pointer-events: none; }
+.snapshot .r-text { white-space: pre-wrap; }
+.snapshot .sb-weeks { overflow-x: auto; }
+.snapshot .sb-grid { min-width: 650px; }
+.snapshot-home { max-width: 1000px; padding: 24px; margin: auto; }
+.snapshot-links { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 16px; }
+.snapshot-links a { display: block; background: white; color: #27354e; text-decoration: none;
+  padding: 24px; border: 1px solid #ddd; border-radius: 12px; }

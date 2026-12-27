@@ -43,6 +43,11 @@
     .p-bar select, .p-bar button { padding:8px 12px; border:1px solid #d7dae0; border-radius:8px; font-size:14px; background:#fff; cursor:pointer; }
     .p-bar .primary { background:#2b2f36; color:#fff; border-color:transparent; }
     .p-bar .danger { color:#b4442f; border-color:#e6cdc7; }
+    .p-bar select { max-width:100%; }
+    .p-bar { max-width:100%; }
+    .next-race { display:inline-block; padding:9px 14px; border-radius:8px; background:#096b84; color:white; text-decoration:none; }
+    .previous-plan summary { cursor:pointer; font-weight:600; padding:12px 0; }
+    .previous-plan .wk { overflow-x:auto; }
 
     .timeline { display:flex; gap:3px; margin:14px 0 4px; }
     .tl-seg { flex:1; height:8px; border-radius:3px; }
@@ -78,6 +83,7 @@
     <div class="header-left"><span class="header-icon">🗺️</span><span class="header-title">Plan</span></div>
     <div class="header-right">
       <a href="/" class="btn-ghost">💬 <span class="btn-text">Coach</span></a>
+      {% include "_open_health_tab.html" %}
       <a href="/charts" class="btn-ghost">📈 <span class="btn-text">Charts</span></a>
       <a href="/analytics" class="btn-ghost">🔬 <span class="btn-text">Analytics</span></a>
       <a href="/goals" class="btn-ghost">🎯 <span class="btn-text">Goals</span></a>
@@ -92,8 +98,8 @@
     <div class="p-head">
       <h2>Training plan</h2>
       <div class="p-bar">
-        <select id="mode"></select>
-        <button class="primary" id="gen">Generate plan</button>
+        <select id="mode" aria-label="Training target" hidden></select>
+        <button class="primary" id="gen" hidden>Generate plan</button>
         <button class="danger" id="del" hidden>Delete</button>
       </div>
     </div>
@@ -118,7 +124,7 @@ function fmtDate(iso) {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-function renderVerdict(fz, plan) {
+function renderVerdict(fz) {
   if (!fz) { $('#verdict').innerHTML = ''; return; }
   const cls = ['ready','tight','not_safe'].includes(fz.status) ? 'v-' + fz.status : 'v-none';
   const reasons = (fz.reasons || []).map(r => `<li>${esc(r)}</li>`).join('');
@@ -128,6 +134,8 @@ function renderVerdict(fz, plan) {
     <div class="verdict ${cls}">
       <h3>${esc(fz.headline || '')}</h3>
       <p>${esc(fz.detail || '')}</p>
+      ${fz.status === 'no_race' && !window.GARMIN_READ_ONLY
+        ? '<a class="next-race" href="/goals?new=race">Set next race</a>' : ''}
       ${reasons ? `<ul>${reasons}</ul>` : ''}
       ${alts ? `<div class="alts">${alts}</div>` : ''}
     </div>`;
@@ -171,27 +179,29 @@ function renderToday(t, plan) {
     </div>`;
 }
 
-function renderPlan(plan, todayISO) {
+function renderPlan(plan, todayISO, previous, canGenerate) {
+  const archived = !plan && !!previous;
+  if (archived) plan = previous;
   if (!plan) {
-    $('#plan').innerHTML = `<div class="p-empty">No plan yet.<br>
-      Pick a target above and generate one.</div>`;
+    $('#plan').innerHTML = canGenerate
+      ? '<div class="p-empty">Pick a target above and generate a plan.</div>' : '';
     $('#del').hidden = true;
     return;
   }
-  $('#del').hidden = false;
+  $('#del').hidden = archived || !!window.GARMIN_READ_ONLY;
   const weeks = plan.weeks || [];
   const segs = weeks.map(w => `<div class="tl-seg ph-${esc(w.phase)}" title="Week ${w.index}: ${esc(w.phase)}"></div>`).join('');
   const labels = weeks.map(w => `<span>${w.index === 1 || w.phase !== (weeks[w.index - 2] || {}).phase ? esc(w.phase) : ''}</span>`).join('');
 
   const cards = weeks.map(w => {
-    const isNow = todayISO >= w.start && todayISO <= w.end;
+    const isNow = !archived && todayISO >= w.start && todayISO <= w.end;
     const byDay = {};
     (w.sessions || []).forEach(s => { byDay[s.weekday] = s; });
     const days = DAYS.map((dn, i) => {
       const s = byDay[i];
       const dISO = isoAdd(w.start, i);
       const cls = ['day', s && s.type === 'rest' || !s ? 'rest' : '',
-                   s && s.type === 'race' ? 'race' : '', dISO === todayISO ? 'is-today' : ''].join(' ');
+                   s && s.type === 'race' ? 'race' : '', isNow && dISO === todayISO ? 'is-today' : ''].join(' ');
       return `<div class="${cls}">
         <div class="day-n">${dn} ${fmtDate(dISO).split(' ')[1] || ''}</div>
         <div class="day-t">${esc(s ? s.label : 'Rest')}</div>
@@ -211,12 +221,12 @@ function renderPlan(plan, todayISO) {
   }).join('');
 
   const t = plan.target || {}, r = plan.race || {};
-  const retarget = plan.retargeted
+  const retarget = plan.retargeted && !archived
     ? `<div class="p-note"><b>This plan trains for a ${esc(t.label)}, not the ${esc(r.label || '')}.</b>
        Your current base does not safely support that distance in the time available.
        Use the selector above to override.</div>` : '';
 
-  $('#plan').innerHTML = `
+  const schedule = `
     <div class="p-card">
       <div class="t-kicker">Target</div>
       <div class="t-session">${esc(t.label)} · ${esc(r.name || '')} on ${esc(fmtDate(r.date))}</div>
@@ -228,6 +238,13 @@ function renderPlan(plan, todayISO) {
       ${retarget}
     </div>
     ${cards}`;
+  $('#plan').innerHTML = archived ? `
+    <details class="previous-plan">
+      <summary>Previous plan · ${esc(r.name)} · ${esc(fmtDate(r.date))}, ${esc(r.date.slice(0, 4))}</summary>
+      ${schedule}
+    </details>
+    ${canGenerate ? '<p class="p-note">Generating a new plan will replace the previous schedule.</p>' : ''}`
+    : schedule;
 }
 
 function isoAdd(iso, days) {
@@ -238,6 +255,12 @@ function isoAdd(iso, days) {
 
 function fillModes(options, plan, race) {
   const sel = $('#mode');
+  if (race.select_distance) {
+    sel.innerHTML = '<option value="" disabled>Choose race distance</option>' +
+      options.map(o => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join('');
+    sel.value = race.distance_key || '';
+    return;
+  }
   const cur = plan ? (plan.mode || 'auto') : 'auto';
   const raceLabel = race ? (race.name || (race.spec || {}).label) : 'my race';
   const raceKey = race && race.distance_key;
@@ -254,12 +277,18 @@ async function load() {
   const d = await r.json();
   STATE = d;
   if (d.units) Units.set(d.units, { persist: false });
-  fillModes(d.options, d.plan, d.race);
-  renderVerdict(d.feasibility, d.plan);
+  const canGenerate = !window.GARMIN_READ_ONLY && !!d.race && !!d.fitness?.has_history;
+  $('#mode').hidden = $('#gen').hidden = !canGenerate;
+  if (canGenerate) {
+    fillModes(d.options, d.plan, d.race);
+    $('#gen').disabled = !$('#mode').value;
+  }
+  renderVerdict(d.feasibility);
   renderToday(d.today, d.plan);
-  renderPlan(d.plan, (d.today || {}).date || new Date().toISOString().slice(0, 10));
+  renderPlan(d.plan, d.today?.date, d.previous_plan, canGenerate);
 }
 
+$('#mode').addEventListener('change', () => { $('#gen').disabled = !$('#mode').value; });
 $('#gen').addEventListener('click', async () => {
   const btn = $('#gen');
   btn.disabled = true; btn.textContent = 'Generating…';

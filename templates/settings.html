@@ -22,12 +22,16 @@
   </header>
 
   <!-- ── Settings shell ─────────────────────────────────────────────── -->
+  {% set local = request.client and request.client.host in loopback_hosts %}
   <div class="settings-shell">
 
     <!-- Sidebar nav -->
     <nav class="settings-nav">
       <div class="settings-nav-label">Settings</div>
       <button class="settings-nav-item" data-panel="connection">Connection</button>
+      {% if local %}
+      <button class="settings-nav-item" data-panel="oura">Oura Ring</button>
+      {% endif %}
       <button class="settings-nav-item" data-panel="profile">Profile</button>
       <button class="settings-nav-item" data-panel="data">Data</button>
       <button class="settings-nav-item" data-panel="nutrition">Nutrition</button>
@@ -163,12 +167,77 @@
                 </p>
               </div>
             </div>
+            <div class="form-group" style="margin-top:16px;">
+              <label>
+                <input type="checkbox" name="copilot_fallback_enabled"
+                       {% if data_settings.copilot_fallback_enabled %}checked{% endif %} />
+                Use GitHub Copilot CLI when Claude reaches its API limit or is unavailable
+              </label>
+              <p style="font-size:12px; color:var(--muted); margin-top:4px;">
+                Opt-in for Claude only. Sends the same coaching context and active conversation
+                through your Copilot account and uses its allowance. Requires a separate CLI login
+                in <code>~/.copilot-garmin</code>; see the README setup instructions.
+                Replies are labelled, and fallback never replaces an answer already streaming.
+              </p>
+            </div>
             <div style="margin-top:20px;">
               <button type="submit" class="btn-primary" style="min-width:180px;">Save &amp; Reconnect</button>
             </div>
           </div>
         </form>
 
+        <section class="settings-card" style="margin-top:20px">
+          <div class="form-section-title">Private online companion</div>
+          <p>Read-only pages stay available when this Mac is off. Credentials, chat history,
+             AI memory and journal notes stay on this Mac. Published health data is protected
+             by your Vercel login on every URL.</p>
+          <label><input id="snapshot-enabled" type="checkbox">
+            Publish after each successful Garmin refresh</label>
+          <p id="snapshot-status" role="status">Loading publication status...</p>
+          <button type="button" class="btn-primary" id="snapshot-publish">Publish current snapshot</button>
+          <a id="snapshot-link" target="_blank" rel="noopener" hidden>Open private online pages</a>
+        </section>
+        <script>
+          (() => {
+            const enabled = document.getElementById("snapshot-enabled");
+            const status = document.getElementById("snapshot-status");
+            const publish = document.getElementById("snapshot-publish");
+            const link = document.getElementById("snapshot-link");
+            async function api(url, body) {
+              const r = await fetch(url, body === undefined ? {} : {
+                method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+              });
+              const d = await r.json();
+              if (!r.ok) throw new Error(d.detail || d.error || "Publication request failed.");
+              return d;
+            }
+            async function load() {
+              try {
+                const d = await api("/api/snapshot/status");
+                enabled.checked = d.enabled;
+                publish.disabled = !d.enabled || d.busy;
+                status.textContent = (d.busy ? "Publishing..." : d.state) +
+                  (d.last_success ? " · Last successful snapshot: " + new Date(d.last_success).toLocaleString() : "") +
+                  (d.error ? " · " + d.error : "");
+                link.hidden = !d.url;
+                if (d.url) link.href = d.url;
+              } catch (e) { status.textContent = e.message; publish.disabled = true; }
+            }
+            enabled.onchange = async () => {
+              enabled.disabled = true;
+              try { await api("/api/snapshot/settings", {enabled: enabled.checked}); await load(); }
+              catch (e) { enabled.checked = !enabled.checked; status.textContent = e.message; }
+              finally { enabled.disabled = false; }
+            };
+            publish.onclick = async () => {
+              publish.disabled = true;
+              try { await api("/api/snapshot/publish", {}); await load(); }
+              catch (e) { status.textContent = e.message; publish.disabled = false; }
+            };
+            load();
+            setInterval(load, 10000);
+          })();
+        </script>
         <!-- ── Network Access ─────────────────────────────────────── -->
         <form method="POST" action="/api/save-network-settings" class="settings-form" style="margin-top:20px;">
           <div class="settings-card">
@@ -206,6 +275,10 @@
         </form>
 
       </div><!-- /panel-connection -->
+
+      {% if local %}
+        {% include "_oura_settings.html" %}
+      {% endif %}
 
       <!-- ── Profile panel ───────────────────────────────────────────── -->
       <div id="panel-profile" class="settings-panel">
@@ -352,6 +425,41 @@
         {% endif %}
 
         <form method="POST" action="/api/data-settings" class="settings-form">
+          <div class="settings-card">
+            <label><input type="checkbox" name="garmin_personal_api_enabled"
+                          {% if data_settings.garmin_personal_api_enabled %}checked{% endif %}>
+              Prefer Garmin Personal API for verified data fields</label>
+            <p>Uses the Personal API key stored in this Mac's Keychain for daily summaries,
+              sleep, HRV and activities. Existing Garmin access supplies stress timelines,
+              readiness, training status, body composition and detailed enrichments.
+              Falls back to existing access if the official API is unavailable.</p>
+            <button type="button" class="btn-ghost" id="garmin-full-sync">Import all activities + refresh 90 days</button>
+            <p id="garmin-full-status" role="status"></p>
+            <p id="garmin-source-status" role="status"></p>
+          </div>
+          <script>
+            fetch("/api/status").then(r => r.json()).then(d => {
+              const s = d.data_sources || {};
+              document.getElementById("garmin-source-status").textContent =
+                "Active data mode: " + (d.garmin_data_mode || "legacy") +
+                (d.data_sources ? " · Latest health refresh: " + s.personal +
+                  " official responses, " + s.legacy_fallback + " legacy fallbacks." : "") +
+                (Object.keys(d.personal_api_fallbacks || {}).length
+                  ? " · Fallback reasons: " + Object.keys(d.personal_api_fallbacks).join("; ") : "");
+            }).catch(() => {});
+            document.getElementById("garmin-full-sync").onclick = async function () {
+              const status = document.getElementById("garmin-full-status");
+              this.disabled = true;
+              status.textContent = "Importing... this can take several minutes. Uses saved settings.";
+              try {
+                const r = await fetch("/api/refresh?full=true", {method:"POST"});
+                const d = await r.json();
+                if (!r.ok || !d.ok) throw new Error(d.error || d.detail || "Import failed.");
+                status.textContent = "Import complete. Private snapshot publication runs separately.";
+              } catch (e) { status.textContent = e.message; }
+              finally { this.disabled = false; }
+            };
+          </script>
 
           <!-- Time Range — full width -->
           <div class="settings-card">
@@ -362,6 +470,7 @@
                 <option value="7"  {% if data_settings.days_back == 7  %}selected{% endif %}>7 days</option>
                 <option value="14" {% if data_settings.days_back == 14 %}selected{% endif %}>14 days</option>
                 <option value="30" {% if data_settings.days_back == 30 %}selected{% endif %}>30 days</option>
+                <option value="90" {% if data_settings.days_back == 90 %}selected{% endif %}>90 days</option>
               </select>
             </div>
           </div>
@@ -882,7 +991,9 @@
       });
       document.querySelectorAll(".settings-panel").forEach(function(el) {
         el.classList.toggle("active", el.id === "panel-" + name);
+        if (el.classList.contains("active")) el.dispatchEvent(new Event("panelshow"));
       });
+      document.querySelector(".settings-content").scrollTop = 0;
       history.replaceState(null, "", "#" + name);
     }
 
@@ -900,7 +1011,7 @@
     else if (error && error !== "passwords_mismatch" && error !== "missing_fields") initialPanel = "digest";
     else {
       var hash = window.location.hash.slice(1);
-      if (["connection", "profile", "data", "nutrition", "personas", "digest", "memory"].indexOf(hash) !== -1) initialPanel = hash;
+      if (document.getElementById("panel-" + hash)?.classList.contains("settings-panel")) initialPanel = hash;
     }
     showPanel(initialPanel);
 

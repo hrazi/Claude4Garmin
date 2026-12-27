@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Health — Garmin Health Coach</title>
+  <link rel="stylesheet" href="{{ static_url('style.css') }}" />
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <span class="header-icon">❤</span>
+      <span class="header-title">Garmin Health Coach</span>
+    </div>
+    <nav class="header-right" aria-label="Garmin Health Coach">
+      <a href="/" class="btn-ghost" aria-label="Coach">💬 <span class="btn-text">Coach</span></a>
+      {% include "_coach_tabs.html" %}
+    </nav>
+  </header>
+  <main class="layout">
+    <iframe class="open-health-dashboard" title="Open Health dashboard"
+            src="//localhost:8090/" referrerpolicy="no-referrer"></iframe>
+  </main>
+</body>
+</html>

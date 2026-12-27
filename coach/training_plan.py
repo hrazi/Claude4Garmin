@@ -170,19 +170,22 @@ def _monday(d: date) -> date:
 # Race goal
 # ---------------------------------------------------------------------------
 
-def infer_race(goals: list[dict] | None, profile: dict | None = None) -> dict | None:
-    """
-    Find the athlete's target race from their goals.
-
-    Returns None when there is no dated race goal — the caller should then ask
-    for one rather than inventing a race.
-    """
+def infer_race(
+    goals: list[dict] | None,
+    profile: dict | None = None,
+    today: date | None = None,
+    *,
+    plan: dict | None = None,
+    mode: str | None = None,
+) -> dict | None:
+    """Find the nearest race on or after today, leaving past goals in history."""
+    today = today or date.today()
     best = None
     for g in goals or []:
         if (g.get("type") or "") != "race":
             continue
         when = _parse_date(g.get("date"))
-        if not when:
+        if not when or when < today:
             continue
         if best is None or when < best[0]:
             best = (when, g)
@@ -191,11 +194,23 @@ def infer_race(goals: list[dict] | None, profile: dict | None = None) -> dict | 
 
     when, goal = best
     label = (goal.get("label") or "")
-    key = _match_distance(label)
-    if not key and profile:
-        key = _match_distance(profile.get("goal") or "")
-    if not key:
-        key = _match_distance(profile.get("upcoming_events") or "") if profile else None
+    # A general profile goal can describe a previous race. Only reuse a
+    # distance selected for this specific event, never for another date.
+    named_key = _match_distance(label)
+    saved = (plan or {}).get("race") or {}
+    if (
+        plan
+        and not mode
+        and goal.get("id")
+        and saved.get("goal_id") == goal["id"]
+        and saved.get("date") == when.isoformat()
+    ):
+        mode = plan.get("mode")
+    key = named_key or (mode if mode in RACES else None)
+    profile_goal = (profile or {}).get("goal") or ""
+    profile_time = None
+    if named_key and _match_distance(profile_goal) == named_key:
+        profile_time = _match_time(profile_goal)
 
     spec = dict(RACES[key]) if key else None
     return {
@@ -203,8 +218,9 @@ def infer_race(goals: list[dict] | None, profile: dict | None = None) -> dict | 
         "name": label or "Race",
         "date": when.isoformat(),
         "distance_key": key,
+        "select_distance": not named_key,
         "spec": spec,
-        "target_time": _match_time(label) or (_match_time(profile.get("goal") or "") if profile else None),
+        "target_time": _match_time(label) or profile_time,
     }
 
 
@@ -368,8 +384,8 @@ def assess_feasibility(fitness: dict, race: dict | None, today: date | None = No
     """
     today = today or date.today()
     if not race:
-        return {"status": "no_race", "headline": "No race goal set.",
-                "detail": "Add a race goal with a date and I can build a plan backwards from it.",
+        return {"status": "no_race", "headline": "No upcoming race.",
+                "detail": "Set a race date and distance to build your next training plan.",
                 "reasons": [], "alternatives": []}
 
     spec = race.get("spec")
@@ -385,8 +401,7 @@ def assess_feasibility(fitness: dict, race: dict | None, today: date | None = No
     if not spec:
         return {"status": "unknown_distance",
                 "headline": f"Couldn't tell what distance \u201c{race['name']}\u201d is.",
-                "detail": "Rename the goal to include the distance (5K, 10K, half, marathon) "
-                          "and I'll build a plan for it.",
+                "detail": "Choose the race distance above to build your plan.",
                 "reasons": [], "alternatives": [], "days_out": days_out}
 
     if not fitness.get("has_history"):
@@ -594,6 +609,8 @@ def build_plan(fitness: dict, race: dict, feasibility: dict,
     """
     today = today or date.today()
     race_date = _parse_date(race.get("date"))
+    if not race_date or race_date < today:
+        raise ValueError("Choose a race dated today or later.")
     spec = race.get("spec") or RACES["10k"]
 
     target_key = race.get("distance_key")
@@ -976,9 +993,39 @@ def load_plan() -> dict | None:
     try:
         with open(PLAN_FILE, "r", encoding="utf-8") as fh:
             data = json.load(fh)
-        return data if isinstance(data, dict) and data.get("weeks") else None
+        if not isinstance(data, dict) or not data.get("weeks"):
+            return None
+        # Older plans inferred an unrelated profile race and called an explicit
+        # distance a retarget. Correct the display metadata, not the saved file.
+        race = data.get("race") or {}
+        mode = data.get("mode")
+        if (
+            data.get("retargeted")
+            and mode in RACES
+            and not _match_distance(race.get("name"))
+        ):
+            race.update(distance_key=mode, label=RACES[mode]["label"])
+            data["retargeted"] = False
+            data.pop("feasibility", None)
+            for session in data["weeks"][-1].get("sessions", []):
+                if session.get("type") == "race":
+                    session.update(label=race.get("name") or "Race", note="")
+        return data
     except (OSError, ValueError):
         return None
+
+
+def plan_has_ended(plan: dict | None, today: date) -> bool:
+    race_date = _parse_date(((plan or {}).get("race") or {}).get("date"))
+    return race_date is not None and race_date < today
+
+
+def plan_state(today: date) -> dict:
+    """Keep the saved schedule available for review without making it active."""
+    plan = load_plan()
+    if plan_has_ended(plan, today):
+        return {"plan": None, "previous_plan": plan}
+    return {"plan": plan, "previous_plan": None}
 
 
 def save_plan(plan: dict) -> None:
@@ -1004,9 +1051,9 @@ def clear_plan() -> bool:
 def format_for_prompt(plan: dict | None, adaptation: dict | None,
                       units: str = "km", today: date | None = None) -> str:
     """Compact block describing the plan for the coach's system context."""
-    if not plan:
-        return ""
     today = today or date.today()
+    if not plan or plan_has_ended(plan, today):
+        return ""
 
     def dist(km):
         v = _num(km) or 0.0

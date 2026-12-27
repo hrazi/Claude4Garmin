@@ -5,8 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Daily — Garmin Health Coach</title>
   <link rel="stylesheet" href="{{ static_url('style.css') }}" />
+  {% if apple_view %}
+  <link rel="stylesheet" href="{{ static_url('apple-journal.css') }}" />
+  <script defer src="{{ static_url('apple-journal.js') }}"></script>
+  {% else %}
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="{{ static_url('units.js') }}"></script>
+  {% endif %}
   <style>
     .d-wrap { max-width: 1000px; margin: 0 auto; padding: 24px; padding-top: calc(var(--header-h,56px) + 20px); }
     .d-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; gap:12px; flex-wrap:wrap; }
@@ -19,6 +24,8 @@
     .d-tab { border:1px solid #d7dae0; background:#fff; color:#4a4f57; border-radius:999px;
              padding:6px 15px; font-size:13px; cursor:pointer; }
     .d-tab.active { background:#2b2f36; color:#fff; border-color:transparent; }
+    .d-tabs a { text-decoration:none; }
+    #d-tabs { display:contents; }
 
     .d-card { background:#fff; border:1px solid #ececf0; border-radius:12px; padding:18px; margin-bottom:14px; }
     .d-card h3 { margin:0 0 4px; font-size:15px; color:#2b2f36; }
@@ -102,6 +109,7 @@
     <div class="header-left"><span class="header-icon">📅</span><span class="header-title">Daily</span></div>
     <div class="header-right">
       <a href="/" class="btn-ghost">💬 <span class="btn-text">Coach</span></a>
+      {% include "_open_health_tab.html" %}
       <a href="/charts" class="btn-ghost">📈 <span class="btn-text">Charts</span></a>
       <a href="/analytics" class="btn-ghost">🔬 <span class="btn-text">Analytics</span></a>
       <a href="/plan" class="btn-ghost">🗺 <span class="btn-text">Plan</span></a>
@@ -118,17 +126,26 @@
       <div class="d-date"><span id="d-today"></span> <span class="d-saved" id="d-saved">saved</span></div>
     </div>
 
-    <div class="d-tabs" id="d-tabs"></div>
+    {% set tabs = [("today", "Today"), ("trends", "Trends"), ("insights", "What moves the needle"), ("fuel", "Fuelling")] %}
+    <div class="d-tabs">
+      {% if apple_view %}
+      {% for key, label in tabs %}<a class="d-tab" href="/daily?tab={{ key }}">{{ label }}</a>{% endfor %}
+      {% else %}<div id="d-tabs"></div>{% endif %}
+      {% if local_journal %}
+      <a class="d-tab{% if apple_view %} active{% endif %}" href="/daily?tab=apple"
+         {% if apple_view %}aria-current="page"{% endif %}>Apple Journal</a>
+      {% endif %}
+    </div>
+    {% if apple_view %}
+    {% include "_apple_journal.html" %}
+    {% else %}
     <div id="d-body"><div class="d-empty">Loading…</div></div>
+    {% endif %}
   </div>
 
+  {% if not apple_view %}
   <script>
-    const TABS = [
-      { id: "today",   label: "Today" },
-      { id: "trends",  label: "Trends" },
-      { id: "insights",label: "What moves the needle" },
-      { id: "fuel",    label: "Fuelling" },
-    ];
+    const TABS = {{ tabs | tojson }}.map(([id, label]) => ({id, label}));
     const FIELDS = {{ journal_fields | tojson }};
     const SUGGESTED = {{ suggested_habits | tojson }};
 
@@ -525,5 +542,6 @@
     renderTabs();
     load(true);
   </script>
+  {% endif %}
 </body>
 </html>

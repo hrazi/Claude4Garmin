@@ -13,12 +13,14 @@ Key design decisions:
 """
 
 import json
+import threading
 from datetime import datetime
 from pathlib import Path
 
 from anthropic import Anthropic, AsyncAnthropic
 
 from . import token_tracker as tt
+from .copilot_fallback import CopilotFallback, eligible_error
 
 MODEL = "claude-sonnet-4-6"
 
@@ -43,7 +45,8 @@ class ClaudeCoach:
     reloaded on the next startup — so Claude remembers previous sessions.
     """
 
-    def __init__(self, health_summary: str, history_file: Path | None = None):
+    def __init__(self, health_summary: str, history_file: Path | None = None,
+                 copilot_fallback_enabled: bool = False):
         self.client = Anthropic()
         self.async_client = AsyncAnthropic()
         self._history_file = history_file
@@ -51,6 +54,9 @@ class ClaudeCoach:
         self._base_system_prompt = self._build_system_prompt(health_summary)
         self._persona_content: str | None = None
         self.system_prompt = self._base_system_prompt
+        self._copilot = CopilotFallback() if copilot_fallback_enabled else None
+        self._turn_lock = threading.Lock()
+        self.last_provider = "claude"
 
     def _load_history(self) -> list[dict]:
         """Load persisted conversation history from disk, or return an empty list."""
@@ -179,48 +185,94 @@ Use this data to answer questions and give personalized recommendations."""
             model=model,
         )
 
-    def chat(self, user_message: str) -> str:
+    def chat(self, user_message: str, *, label_fallback: bool = True) -> str:
         """
         Send a user message, get a response, and update history.
 
         The full conversation history is sent on every call so Claude has
         context for follow-up questions ("what about yesterday?" etc.).
         """
+        if not self._turn_lock.acquire(blocking=False):
+            raise RuntimeError("A coach reply is already in progress.")
         self.history.append({"role": "user", "content": user_message})
+        reply = ""
+        self.last_provider = "claude"
+        try:
+            try:
+                response = self.client.messages.create(
+                    model=MODEL, max_tokens=MAX_TOKENS,
+                    system=self._cached_system(), messages=self.history,
+                )
+                self._record_usage(response.usage)
+                reply = response.content[0].text
+            except Exception as error:
+                if not self._copilot or not eligible_error(error):
+                    raise
+                reply = self._copilot.reply(
+                    self.system_prompt, [dict(turn) for turn in self.history],
+                )
+                self.last_provider = "copilot"
+                if label_fallback:
+                    reply = self._fallback_label(reply)
+            return reply
+        finally:
+            try:
+                self._finish_turn(reply, bool(reply))
+            finally:
+                self._turn_lock.release()
 
-        response = self.client.messages.create(
-            model=MODEL,
-            max_tokens=MAX_TOKENS,
-            system=self._cached_system(),
-            messages=self.history,
-        )
+    @staticmethod
+    def _fallback_label(reply: str) -> str:
+        return "*Answered via GitHub Copilot fallback (Copilot allowance).*\n\n" + reply
 
-        self._record_usage(response.usage)
-        reply = response.content[0].text
-        self.history.append({"role": "assistant", "content": reply})
-        self._save_history()
-        return reply
+    def _finish_turn(self, reply: str, completed: bool,
+                     display_message: str | None = None) -> None:
+        if display_message is not None:
+            self.history[-1]["content"] = display_message
+        if reply:
+            if not completed:
+                reply += "\n\n*(interrupted — ask again to continue)*"
+            self.history.append({"role": "assistant", "content": reply})
+            self._save_history()
+        else:
+            self.history.pop()
 
     def chat_stream(self, user_message: str):
         """
         Sync generator that yields text chunks as Claude produces them.
         Used by the CLI (main.py). Updates history when complete.
         """
+        if not self._turn_lock.acquire(blocking=False):
+            raise RuntimeError("A coach reply is already in progress.")
         self.history.append({"role": "user", "content": user_message})
         full_reply = ""
-        with self.client.messages.stream(
-            model=MODEL,
-            max_tokens=MAX_TOKENS,
-            system=self._cached_system(),
-            messages=self.history,
-        ) as stream:
-            for chunk in stream.text_stream:
-                full_reply += chunk
-                yield chunk
-            final = stream.get_final_message()
-            self._record_usage(final.usage)
-        self.history.append({"role": "assistant", "content": full_reply})
-        self._save_history()
+        self.last_provider = "claude"
+        completed = False
+        try:
+            try:
+                with self.client.messages.stream(
+                    model=MODEL, max_tokens=MAX_TOKENS,
+                    system=self._cached_system(), messages=self.history,
+                ) as stream:
+                    for chunk in stream.text_stream:
+                        full_reply += chunk
+                        yield chunk
+                    self._record_usage(stream.get_final_message().usage)
+                    completed = True
+            except Exception as error:
+                if full_reply or not self._copilot or not eligible_error(error):
+                    raise
+                full_reply = self._fallback_label(self._copilot.reply(
+                    self.system_prompt, [dict(turn) for turn in self.history],
+                ))
+                self.last_provider = "copilot"
+                completed = True
+                yield full_reply
+        finally:
+            try:
+                self._finish_turn(full_reply, completed)
+            finally:
+                self._turn_lock.release()
 
     async def chat_stream_async(self, user_message: str, display_message: str | None = None):
         """
@@ -231,42 +283,53 @@ Use this data to answer questions and give personalized recommendations."""
         This allows injecting enriched context into the API call while keeping the
         persisted history clean (e.g., activity detail injection via #N references).
         """
+        if not self._turn_lock.acquire(blocking=False):
+            raise RuntimeError("A coach reply is already in progress.")
         self.history.append({"role": "user", "content": user_message})
         full_reply = ""
+        self.last_provider = "claude"
         completed  = False
         try:
-            async with self.async_client.messages.stream(
-                model=MODEL,
-                max_tokens=MAX_TOKENS,
-                system=self._cached_system(),
-                messages=self.history,
-            ) as stream:
-                async for chunk in stream.text_stream:
-                    full_reply += chunk
-                    yield chunk
-                final = await stream.get_final_message()
-                self._record_usage(final.usage)
+            try:
+                async with self.async_client.messages.stream(
+                    model=MODEL,
+                    max_tokens=MAX_TOKENS,
+                    system=self._cached_system(),
+                    messages=self.history,
+                ) as stream:
+                    async for chunk in stream.text_stream:
+                        full_reply += chunk
+                        yield chunk
+                    final = await stream.get_final_message()
+                    self._record_usage(final.usage)
+                    completed = True
+            except Exception as error:
+                if full_reply or not self._copilot or not eligible_error(error):
+                    raise
+                full_reply = self._fallback_label(await self._copilot.reply_async(
+                    self.system_prompt, [dict(turn) for turn in self.history],
+                ))
+                self.last_provider = "copilot"
                 completed = True
+                yield full_reply
         finally:
             # Persisting in finally matters: navigating away mid-answer closes
             # this generator, and the old code then saved nothing while leaving
             # a user turn with no reply behind it in memory. Worse, that turn
             # held the *enriched* prompt, so the injected workout block would
             # surface in the history on the next save.
-            if display_message is not None:
-                self.history[-1]["content"] = display_message
-            if full_reply:
-                if not completed:
-                    full_reply += "\n\n*(interrupted — ask again to continue)*"
-                self.history.append({"role": "assistant", "content": full_reply})
-                self._save_history()
-            else:
-                # Nothing came back at all, so there is no exchange to keep and
-                # a lone user turn would just confuse the next request.
-                self.history.pop()
+            try:
+                self._finish_turn(full_reply, completed, display_message)
+            finally:
+                self._turn_lock.release()
 
     def reset_history(self) -> None:
         """Clear conversation history and remove the persisted history file."""
-        self.history = []
-        if self._history_file and self._history_file.exists():
-            self._history_file.unlink(missing_ok=True)
+        if not self._turn_lock.acquire(blocking=False):
+            raise RuntimeError("Wait for the coach reply before resetting the chat.")
+        try:
+            self.history = []
+            if self._history_file and self._history_file.exists():
+                self._history_file.unlink(missing_ok=True)
+        finally:
+            self._turn_lock.release()

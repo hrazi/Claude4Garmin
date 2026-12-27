@@ -12,6 +12,7 @@ data/*.json
 data/*.log
 data/*.lock
 data/.garth_session/
+data/oura/
 !data/.gitkeep
 
 # Claude Code internal files

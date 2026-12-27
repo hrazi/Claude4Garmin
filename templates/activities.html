@@ -48,6 +48,13 @@
     .a-flag { color:#c98a2e; cursor:help; }
     .a-dot { width:6px; height:6px; border-radius:50%; background:#7cb342;
              display:inline-block; margin-left:5px; vertical-align:middle; }
+    .a-journal { text-decoration:none; color:#086963; }
+    .a-row.a-journal { background:#f4fbf9; grid-template-columns:92px 30px 1fr auto; }
+    .a-journal .a-name, .a-journal .tl-name { color:#086963; }
+    .a-journal:hover .a-name, .a-journal:hover .tl-name { text-decoration:underline; }
+    .a-journal .tl-bubble { width:34px; height:34px; font-size:17px; background:#d7f1e9; }
+    .a-journal .a-sub { color:#536675; }
+    .a-journal-read { font-size:12px; font-weight:600; }
 
     .a-more { text-align:center; padding:14px; }
     .a-more button { padding:8px 18px; border-radius:8px; border:1px solid #d7dae0;
@@ -169,6 +176,7 @@
     <div class="header-left"><span class="header-icon">📋</span><span class="header-title">Activities</span></div>
     <div class="header-right">
       <a href="/" class="btn-ghost">💬 <span class="btn-text">Coach</span></a>
+      {% include "_open_health_tab.html" %}
       <a href="/charts" class="btn-ghost">📈 <span class="btn-text">Charts</span></a>
       <a href="/analytics" class="btn-ghost">🔬 <span class="btn-text">Analytics</span></a>
       <a href="/plan" class="btn-ghost">🗺️ <span class="btn-text">Plan</span></a>
@@ -260,6 +268,8 @@
       c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
     const PAGE = 50;
+    const feedOptions = {% if local_journal %}{journal: 1}{% else %}{}{% endif %};
+    let journalUnavailable = false;
     let facets = null, rows = [], total = 0, offset = 0, loading = false;
     let group = "all", year = "all", search = "", sort = "date", desc = true;
     const qs = new URLSearchParams(location.search);
@@ -331,6 +341,7 @@
       ).join("");
       return `<div class="a-bar">
         ${chips}
+        ${journalUnavailable ? '<a class="a-sub" href="/daily?tab=apple">Journal unavailable</a>' : ""}
         <select id="a-year">${years}</select>
         <input id="a-search" type="search" placeholder="Search name or type…" value="${esc(search)}" />
         <span style="margin-left:auto"></span>
@@ -352,7 +363,23 @@
       { key:"hr",       label:"Avg HR" },
     ];
 
+    function journalLink(a, grid = false) {
+      const time = a.start_time.slice(11, 16);
+      const href = "/daily?tab=apple#" + encodeURIComponent(a.activity_id);
+      const label = esc(`Read Apple Journal entry for ${fmtDate(a.date)} at ${time}`);
+      if (grid) {
+        return `<a class="tl-act a-journal" href="${href}" aria-label="${label}" title="${label}">
+          <div class="tl-bubble">${a.icon}</div>
+          <div class="tl-name">Journal · ${esc(time)}</div></a>`;
+      }
+      return `<a class="a-row a-journal" href="${href}" aria-label="${label}">
+        <div>${fmtDate(a.date)}</div><div>${a.icon}</div>
+        <div class="a-name">${esc(a.name)}<div class="a-sub">${esc(time)}</div></div>
+        <span class="a-journal-read">Read entry →</span></a>`;
+    }
+
     function rowHtml(a, hasDetail) {
+      if (a.source === "apple_journal") return journalLink(a);
       const rate = fmtRate(a);
       const flag = a.suspect
         ? ` <span class="a-flag" title="Garmin's distance and time for this activity are not consistent with each other, so this figure is unreliable.">⚠</span>`
@@ -412,7 +439,7 @@
           : cur === best && cur > 1
             ? "That is your longest run of consecutive weeks ever."
             : `Your best is ${best} week${best === 1 ? "" : "s"}.`;
-      const label = group === "all" ? "any activity" : facets.groups.find(g => g.key === group)?.label.toLowerCase() || group;
+      const label = group === "all" ? "a workout" : facets.groups.find(g => g.key === group)?.label.toLowerCase() || group;
       return `<div class="a-streak">
         <div><div class="s-k">Current streak</div>
           <div class="s-big">${cur > 2 ? '<span class="s-fire">🔥</span> ' : ""}${cur} <span style="font-size:14px;font-weight:600;color:#8a8f98">week${cur === 1 ? "" : "s"}</span></div></div>
@@ -422,11 +449,19 @@
       </div>`;
     }
 
+    function countLabel(n) {
+      if (group === "journal") return `${n} journal ${n === 1 ? "entry" : "entries"}`;
+      if (group === "all" && facets.groups.some(g => g.key === "journal")) {
+        return `${n} ${n === 1 ? "item" : "items"}`;
+      }
+      return `${n} activit${n === 1 ? "y" : "ies"}`;
+    }
+
     function renderGrid() {
       const totalM = weeks.reduce((n, w) => n + w.distance_m, 0);
       const anyDist = totalM > 0;
       let html = `<div class="a-head"><h2>Activities</h2>
-        <div class="a-count">${total} activit${total === 1 ? "y" : "ies"} across ${weeks.length} week${weeks.length === 1 ? "" : "s"}${syncedNote()}</div></div>
+        <div class="a-count">${countLabel(total)} across ${weeks.length} week${weeks.length === 1 ? "" : "s"}${syncedNote()}</div></div>
         ${chipBar()}${streakBanner()}`;
 
       if (!weeks.length) {
@@ -466,7 +501,8 @@
       const oldest = dayOf(weeks[weeks.length - 1].monday);
       // Start from this week even when nothing is logged in it yet. An empty
       // current row is the whole point when a streak is riding on it.
-      const now = new Date();
+      const now = window.GARMIN_SNAPSHOT_DATE
+        ? new Date(window.GARMIN_SNAPSHOT_DATE + "T00:00:00") : new Date();
       const thisMon = addDays(new Date(now.getFullYear(), now.getMonth(), now.getDate()),
                               -((now.getDay() + 6) % 7));
       const latest = dayOf(weeks[0].monday);
@@ -484,11 +520,15 @@
           <div class="tl-range">${weekLabel(mon)}</div>
           ${anyDist && w.distance_m ? `<div class="tl-total-k">Total distance</div>
             <div class="tl-total-v">${Units.fmtDistance(w.distance_m, 1)}</div>` : ""}
-          <div class="tl-total-k">${w.count} activit${w.count === 1 ? "y" : "ies"}</div></div>`;
+          <div class="tl-total-k">${countLabel(w.count)}</div></div>`;
 
         for (let c = 0; c < 7; c++) {
           g += `<div class="tl-day">`;
           for (const a of w.days[c]) {
+            if (a.source === "apple_journal") {
+              g += journalLink(a, true);
+              continue;
+            }
             const d = dia(a.distance_m || 0);
             const txt = !a.distance_m ? ""
               : a.readout === "swim_pace" ? Math.round(a.distance_m) + "m"
@@ -527,7 +567,7 @@
       $("a-root").innerHTML = `
         <div class="a-head">
           <h2>Activities</h2>
-          <div class="a-count">${total} activit${total === 1 ? "y" : "ies"}${
+          <div class="a-count">${countLabel(total)}${
             rows.length < total ? ` · showing ${rows.length}` : ""}${syncedNote()}</div>
         </div>
         ${chipBar()}
@@ -591,7 +631,7 @@
       try {
         if (view === "grid") {
           const r = await fetch("/api/activities/weeks?" +
-            new URLSearchParams({ group, year, search })).then(r => r.json());
+            new URLSearchParams({ group, year, search, ...feedOptions })).then(r => r.json());
           takeFacets(r);
           weeks = r.weeks;
           streaks = r.streaks;
@@ -600,7 +640,7 @@
         } else {
           const p = new URLSearchParams({
             group, year, search, sort, desc: desc ? 1 : 0,
-            limit: PAGE, offset: String(offset),
+            limit: PAGE, offset: String(offset), ...feedOptions,
           });
           const r = await fetch("/api/activities?" + p).then(r => r.json());
           takeFacets(r);
@@ -617,6 +657,7 @@
     }
 
     function takeFacets(r) {
+      journalUnavailable = r.journal_unavailable;
       facets = r.facets;
       facets.totalAll = facets.groups.reduce((n, g) => n + g.count, 0);
       if (r.fetched_at) fetchedAt = r.fetched_at;
@@ -735,7 +776,7 @@
       history.pushState({ id }, "",
         "?id=" + encodeURIComponent(id) + (view === "grid" ? "&view=grid" : ""));
       $("a-root").innerHTML = `<div class="a-load">Loading activity…<br>
-        <span style="font-size:12px">Fetching splits and heart-rate zones from Garmin if this is the first time.</span></div>`;
+        <span style="font-size:12px">${window.GARMIN_READ_ONLY ? "Opening saved activity details." : "Fetching splits and heart-rate zones from Garmin if this is the first time."}</span></div>`;
 
       let d;
       try {
@@ -761,6 +802,13 @@
         a.max_hr ? stat("Max HR", Math.round(a.max_hr)) : "",
         a.calories ? stat("Calories", Math.round(a.calories)) : "",
         a.elevation_gain ? stat("Elev gain", Units.fmtElevation(a.elevation_gain)) : "",
+        a.avg_cadence != null ? stat("Cadence", Math.round(a.avg_cadence) + (a.cadence_unit ? " " + esc(a.cadence_unit) : "")) : "",
+        a.steps != null ? stat("Steps", Math.round(a.steps).toLocaleString()) : "",
+        a.stride_length_cm != null ? stat("Stride", Math.round(a.stride_length_cm) + " cm") : "",
+        a.aerobic_training_effect != null ? stat("Aerobic effect", a.aerobic_training_effect.toFixed(1)) : "",
+        a.anaerobic_training_effect != null ? stat("Anaerobic effect", a.anaerobic_training_effect.toFixed(1)) : "",
+        a.training_load != null ? stat("Training load", Math.round(a.training_load)) : "",
+        a.estimated_water_loss_ml != null ? stat("Est. water loss", Math.round(a.estimated_water_loss_ml) + " mL") : "",
       ].join("");
 
       const warn = a.suspect
@@ -774,6 +822,8 @@
         ? `<div class="a-dcard"><div class="a-empty">
              ${a.source === "manual"
                ? "Added by hand, so there are no splits or heart-rate zones behind it."
+               : d.snapshot_detail_missing
+               ? "Detail was not cached when this snapshot was published. Open this activity on your Mac, then publish again."
                : d.errors.length || d.summary == null
                ? "Garmin did not return detail for this activity."
                : "No splits or heart-rate zones were recorded for this activity."}

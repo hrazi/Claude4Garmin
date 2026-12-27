@@ -1,7 +1,7 @@
       <!-- Header: title + fetch date + training status badge -->
       <div class="sidebar-header">
         <div class="sidebar-header-row">
-          <span>Health Summary</span>
+          <span>Daily snapshot</span>
           {% if health_data %}<span class="sidebar-fetch-date">{{ health_data.fetch_date | fmt_date }}</span>{% endif %}
         </div>
         {% if health_data and health_data.training_status and health_data.training_status.label %}
@@ -13,26 +13,32 @@
 
       <!-- Summary strip: today's key numbers always visible -->
       {% if health_data %}
-      {% set today_stats = health_data.daily_stats[0] if health_data.daily_stats else {} %}
-      {% set today_sleep = health_data.sleep[0] if health_data.sleep else {} %}
-      {% set today_ready = health_data.training_readiness[0] if health_data.training_readiness else {} %}
-      <div class="sidebar-summary">
-        <div class="summary-metric">
-          <span class="summary-value">{{ today_stats.steps | compact if today_stats.steps is not none else "—" }}</span>
-          <span class="summary-label">Steps</span>
+      {% set day = health_data.fetch_date %}
+      {% set stats = (health_data.daily_stats or []) | selectattr("date", "equalto", day) | first | default({}) %}
+      {% set sleep = (health_data.sleep or []) | selectattr("date", "equalto", day) | first | default({}) %}
+      {% set ready = (health_data.training_readiness or []) | selectattr("date", "equalto", day) | first | default({}) %}
+      <div class="snapshot-metrics">
+        <div class="readiness-dial" title="Training readiness out of 100{% if ready.estimated %}, estimated from sleep, HRV, stress and resting heart rate{% endif %}">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="44" />
+            {% if ready.score is number and ready.score > 0 %}
+            <circle cx="50" cy="50" r="44" pathLength="100" stroke-dasharray="{{ ready.score }} 100" />
+            {% endif %}
+          </svg>
+          <strong>{{ ready.score if ready.score is number else "—" }}</strong>
+          <span>Readiness</span>
+          {% if ready.estimated %}<small>Estimated</small>{% endif %}
         </div>
-        <div class="summary-metric">
-          <span class="summary-value">{{ (today_stats.body_battery | string + "%") if today_stats.body_battery is not none else "—" }}</span>
-          <span class="summary-label">Battery</span>
-        </div>
-        <div class="summary-metric">
-          <span class="summary-value">{{ today_sleep.score if today_sleep.score is not none else "—" }}</span>
-          <span class="summary-label">Sleep</span>
-        </div>
-        <div class="summary-metric">
-          <span class="summary-value"{% if today_ready.estimated %} title="Estimated — this device has no native Training Readiness; based on sleep, HRV, stress & resting HR"{% endif %}>{% if today_ready.score is not none %}{{ "~" if today_ready.estimated else "" }}{{ today_ready.score }}{% else %}—{% endif %}</span>
-          <span class="summary-label">{{ "Ready*" if today_ready.estimated else "Ready" }}</span>
-        </div>
+        <dl class="snapshot-values">
+          <div><dt>Steps</dt><dd>{{ "{:,}".format(stats.steps) if stats.steps is number else "—" }}</dd></div>
+          {% for label, value in (("Body Battery", stats.body_battery), ("Sleep score", sleep.score)) %}
+          <div>
+            <dt>{{ label }}</dt>
+            <dd>{{ value if value is number else "—" }}</dd>
+            {% if value is number %}<meter min="0" max="100" value="{{ value }}" aria-label="{{ label }}"></meter>{% endif %}
+          </div>
+          {% endfor %}
+        </dl>
       </div>
       {% endif %}
 

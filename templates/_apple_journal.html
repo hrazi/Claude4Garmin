@@ -1,0 +1,97 @@
+<main class="aj">
+  <div class="aj-intro">
+    <div>
+      <h3>Apple Journal</h3>
+      <p>Local by default. Entries stay out of regular chats and online snapshots.</p>
+    </div>
+    <a href="/daily?tab=apple">{{ "Try again" if error else "Refresh" }}</a>
+  </div>
+  {% if error %}
+  <p class="d-card" role="alert">{{ error }}</p>
+  {% elif not days %}
+  <p class="d-card">No finished entries yet. Save an entry in Apple Journal, then refresh.</p>
+  {% else %}
+  <details id="ask-coach" class="aj-coach" data-provider="{{ journal_provider }}">
+    <summary>Ask with Journal <span>Last 30 days</span></summary>
+    {% if recent_entries %}
+    {% set provider_name = "Google Gemini" if journal_provider == "gemini" else "Anthropic Claude" %}
+    <p>Choose entries to compare with your sleep, HRV, stress and workouts. Previewing stays on this Mac.</p>
+    <div class="aj-choices">
+      {% for entry in recent_entries %}
+      <label>
+        <input type="checkbox" value="{{ entry.uuid }}" autocomplete="off">
+        <span><time>{{ entry.date }} · {{ entry.time }}</time> {{ entry.title or "Untitled entry" }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    <button id="aj-preview" type="button" disabled>Preview on this Mac</button>
+    <div id="aj-review" hidden>
+      <label for="aj-context">Review and edit what goes to {{ provider_name }}</label>
+      <p>Remove anything you don’t want to share, including any fitness readings.</p>
+      <textarea id="aj-context" rows="10" autocomplete="off" spellcheck="false" autocorrect="off"></textarea>
+      <label for="aj-question">Your question</label>
+      <textarea id="aj-question" rows="2" maxlength="6000" autocomplete="off" spellcheck="false"
+                placeholder="How does this reflection fit with my sleep and training?"></textarea>
+      <label class="aj-permission">
+        <input type="checkbox" id="aj-consent" autocomplete="off">
+        Send this edited preview and question to {{ provider_name }} once. The provider’s data policy applies.
+      </label>
+      {% if journal_copilot %}
+      <label class="aj-permission">
+        <input type="checkbox" id="aj-copilot" autocomplete="off">
+        Allow GitHub Copilot fallback for this question if Claude runs out of credits or is unavailable.
+      </label>
+      <p>Copilot receives the same preview and question only on fallback. Its CLI may keep a local session copy.</p>
+      {% endif %}
+      <button type="button" id="aj-send" disabled>Ask {{ provider_name }}</button>
+    </div>
+    <button type="button" id="aj-clear" hidden>Clear</button>
+    <p id="aj-status" role="status"></p>
+    <div id="aj-answer" class="aj-text" hidden></div>
+    <p>Coach won’t save this exchange to chat history.</p>
+    {% else %}
+    <p>No finished entries in the last 30 days. Older entries remain available below.</p>
+    {% endif %}
+  </details>
+  {% set workouts = days | selectattr("activities") | list | length %}
+  <div class="aj-tools">
+    <span aria-live="polite" id="aj-count">{{ days | length }} journal day{{ "s" if days | length != 1 }}</span>
+    <label><input id="aj-workouts" type="checkbox"> Workout days only ({{ workouts }})</label>
+  </div>
+  <p id="aj-empty" class="d-card" hidden>No workouts match these journal dates. Sync your history in <a href="/activities">Activities</a>.</p>
+  {% for day in days %}
+  <article class="aj-day" data-workout="{{ 1 if day.activities else 0 }}">
+    <div class="aj-date">
+      <time datetime="{{ day.date }}">{{ day.date | fmt_date }} · {{ day.date[:4] }}</time>
+      {% for a in day.activities %}
+      <a href="/activities?id={{ a.activity_id | urlencode }}">
+        {{ a.name or a.type or "Workout" }}
+        {% if a.distance_meters %} · {{ "%.2f" | format(a.distance_meters / (1000 if units == "km" else 1609.344)) }} {{ units }}{% endif %}
+        {% if a.duration_seconds %} · {{ a.duration_seconds | dur }}{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+    <div class="aj-page">
+      {% if day.sleep_hours is not none or day.hrv is not none or day.resting_hr is not none or day.steps is not none %}
+      <div class="aj-metrics">
+        {% if day.sleep_hours is not none %}<span>Sleep <b>{{ (day.sleep_hours * 3600) | hm }}</b></span>{% endif %}
+        {% if day.hrv is not none %}<span>HRV <b>{{ day.hrv }} ms</b></span>{% endif %}
+        {% if day.resting_hr is not none %}<span>Resting HR <b>{{ day.resting_hr }} bpm</b></span>{% endif %}
+        {% if day.steps is not none %}<span>Steps <b>{{ "{:,}".format(day.steps) }}</b></span>{% endif %}
+      </div>
+      {% endif %}
+      {% for entry in day.entries %}
+      <details id="journal-{{ entry.uuid }}" data-id="{{ entry.id }}" data-uuid="{{ entry.uuid }}">
+        <summary>
+          <time>{{ entry.time }}</time>
+          {% if entry.bookmarked %}<span aria-label="Bookmarked" class="aj-star">★</span>{% endif %}
+          {{ entry.title or "Untitled entry" }}
+        </summary>
+        <div class="aj-text" aria-live="polite"></div>
+      </details>
+      {% endfor %}
+    </div>
+  </article>
+  {% endfor %}
+  {% endif %}
+</main>

@@ -309,7 +309,11 @@ def run_digest(target_date: date | None = None) -> None:
     today_context = _build_today_context(settings, target_date)
     prompt = DIGEST_PROMPT + today_context
 
-    raw_response = ClaudeCoach(health_summary=summary).chat(prompt)
+    digest_coach = ClaudeCoach(
+        health_summary=summary,
+        copilot_fallback_enabled=settings.get("copilot_fallback_enabled", False),
+    )
+    raw_response = digest_coach.chat(prompt, label_fallback=False)
 
     # Parse structured JSON response; fall back gracefully if Claude doesn't comply
     try:
@@ -322,6 +326,8 @@ def run_digest(target_date: date | None = None) -> None:
         quote          = ""
         quote_author   = ""
 
+    if digest_coach.last_provider == "copilot":
+        recommendation = "Answered via GitHub Copilot fallback. " + recommendation
     template_vars  = build_template_vars(raw, recommendation, target_date, quote, quote_author)
     html_body      = render_email_html(template_vars)
 

@@ -1,0 +1,58 @@
+<div id="panel-oura" class="settings-panel">
+  <div class="settings-panel-header">
+    <h1 class="settings-panel-title">Oura Ring 4</h1>
+    <p class="settings-panel-desc">Bluetooth sync and storage stay on this Mac. No Oura cloud connection or online snapshots.
+      Ring measurements stay separate from Garmin totals. AI questions require your consent.</p>
+  </div>
+  <section class="settings-card">
+    <h2 class="form-section-title">Bluetooth sync</h2>
+    <p id="oura-status" role="status">Reading local database...</p>
+    <p id="oura-battery"></p>
+    <div class="oura-actions">
+      <button class="btn-primary" id="oura-sync" type="button" disabled>Sync ring over Bluetooth</button>
+      <button class="btn-ghost" id="oura-reload" type="button">Reload saved data</button>
+    </div>
+    <p>Keep the ring near this Mac and the official Oura app closed. Sync aligns the ring clock and requests non-forced sleep postprocessing.
+      No reset, re-pairing, firmware update or raw recording session is performed.</p>
+  </section>
+  <section class="settings-card">
+    <h2 class="form-section-title">Open Health comparison &amp; hourly sync</h2>
+    <label><input type="checkbox" id="oh-enabled" disabled> Automatically transfer saved Garmin and Oura data to Open Health</label>
+    <label><input type="checkbox" id="oh-hourly" disabled> Sync the nearby ring every hour while this Mac is awake</label>
+    <p>The ring can only connect to one device at a time. Pause hourly sync before testing iPhone sync.</p>
+    <div class="oura-actions">
+      <button type="button" class="btn-primary" id="oh-save" disabled>Save automation settings</button>
+      <button type="button" class="btn-ghost" id="oh-transfer">Transfer saved data now</button>
+      <a class="btn-ghost" href="/open-health">Open Health</a>
+    </div>
+    <p id="oh-status" role="status"></p>
+  </section>
+  <section class="settings-card">
+    <h2 class="form-section-title">Available measurements</h2>
+    <p>UTC dates; medians of decoded samples, not whole-day or resting values. Ring sensor temperatures can reflect the dock or room when not worn; they are not core body temperature.
+      A detected sleep window is not sleep duration or a validated hypnogram.</p>
+    <div class="oura-scroll"><table class="oura-table">
+      <thead><tr><th>Date (UTC)</th><th>HR median (bpm)</th><th>HRV median (ms)</th><th>Ring temp (°C)</th><th>Longest detected sleep window (min)</th></tr></thead>
+      <tbody id="oura-days"></tbody>
+    </table></div>
+    <p id="oura-empty"></p>
+  </section>
+  <section class="settings-card">
+    <h2 class="form-section-title">Coverage and limitations</h2>
+    <ul id="oura-limitations"></ul>
+    <p id="oura-events"></p>
+    <p>After a factory reset, new measurements need time to accumulate. Wear the ring overnight before expecting overnight HRV or a sleep window.
+      Official readiness, sleep, activity and stress scores are unavailable in this limited bridge.</p>
+  </section>
+  <section class="settings-card">
+    <h2 class="form-section-title">Ask about Oura observations</h2>
+    <p>This uses your configured AI provider, including Copilot fallback when enabled.
+      It sends the latest seven Oura daily summaries, their freshness and your question to that provider.
+      This is <strong>not offline inference</strong>. The separate conversation is not published or used by Garmin memory extraction.</p>
+    <label><input type="checkbox" id="oura-consent"> I allow these Oura summaries to be sent to my AI provider for this question.</label>
+    <div class="form-group"><textarea id="oura-question" aria-label="Oura question" placeholder="Ask about these observations"></textarea></div>
+    <div class="oura-actions"><button id="oura-ask" class="btn-primary" type="button" disabled>Ask Oura coach</button></div>
+    <p id="oura-answer" role="status"></p>
+  </section>
+</div>
+<script src="{{ static_url('oura.js') }}"></script>

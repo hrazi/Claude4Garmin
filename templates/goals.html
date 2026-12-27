@@ -40,6 +40,7 @@
     <div class="header-left"><span class="header-icon">🎯</span><span class="header-title">Goals</span></div>
     <div class="header-right">
       <a href="/" class="btn-ghost">💬 <span class="btn-text">Coach</span></a>
+      {% include "_open_health_tab.html" %}
       <a href="/charts" class="btn-ghost">📈 <span class="btn-text">Charts</span></a>
       <a href="/analytics" class="btn-ghost">🔬 <span class="btn-text">Analytics</span></a>
       <a href="/plan" class="btn-ghost">🗺 <span class="btn-text">Plan</span></a>
@@ -76,7 +77,7 @@
       <input id="f-target" type="number" step="any" placeholder="e.g. 50" />
       <label>Unit</label>
       <select id="f-unit"></select>
-      <label>Target date (optional)</label>
+      <label for="f-date">Target date (optional)</label>
       <input id="f-date" type="date" />
       <div class="g-actions">
         <button id="f-cancel">Cancel</button>
@@ -112,7 +113,12 @@
     async function loadGoals() {
       const list = document.getElementById("g-list");
       const { goals } = await (await fetch("/api/goals")).json();
-      if (!goals.length) { list.innerHTML = '<div class="g-empty">No goals yet. Add one to make the coach goal-aware.</div>'; return; }
+      if (!goals.length) {
+        list.innerHTML = '<div class="g-empty">' + (window.GARMIN_READ_ONLY
+          ? 'No goals in this snapshot. Add goals in the app on your Mac.'
+          : 'No goals yet. Add one to make the coach goal-aware.') + '</div>';
+        return;
+      }
       list.innerHTML = goals.map(g => {
         const pct = g.percent == null ? null : g.percent;
         // Goals are stored canonically (km, kg); show them in the athlete's unit.
@@ -142,17 +148,44 @@
     }
 
     const modal = document.getElementById("g-modal");
+    const fromPlan = !window.GARMIN_READ_ONLY && new URLSearchParams(location.search).get("new") === "race";
     document.getElementById("g-add").onclick = () => modal.classList.add("open");
-    document.getElementById("f-cancel").onclick = () => modal.classList.remove("open");
+    document.getElementById("f-cancel").onclick = () => {
+      if (fromPlan) location.replace("/plan");
+      else modal.classList.remove("open");
+    };
     document.getElementById("f-type").onchange = e => {
       fillUnits(e.target.value);
     };
-    fillUnits("weekly_distance");
+    if (fromPlan) {
+      const type = document.getElementById("f-type");
+      type.value = "race";
+      type.disabled = true;
+      modal.querySelector("h3").textContent = "Set next race";
+      for (const id of ["f-target", "f-unit"]) {
+        const input = document.getElementById(id);
+        input.hidden = true;
+        input.previousElementSibling.style.display = "none";
+      }
+      const label = document.getElementById("f-label");
+      label.required = true;
+      label.placeholder = "Include the distance, e.g. Spring 10K";
+      const date = document.getElementById("f-date");
+      date.previousElementSibling.textContent = "Race date";
+      date.required = true;
+      const now = new Date();
+      date.min = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      modal.classList.add("open");
+      label.focus();
+    }
+    fillUnits(document.getElementById("f-type").value);
     Units.onChange(() => {
       fillUnits(document.getElementById("f-type").value);
       loadGoals();
     });
     document.getElementById("f-save").onclick = async () => {
+      if (fromPlan && (!document.getElementById("f-label").reportValidity() ||
+                       !document.getElementById("f-date").reportValidity())) return;
       const type = document.getElementById("f-type").value;
       const body = {
         type,
@@ -166,6 +199,10 @@
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         alert(err.error || "Could not save that goal.");
+        return;
+      }
+      if (fromPlan) {
+        location.replace("/plan");
         return;
       }
       modal.classList.remove("open");

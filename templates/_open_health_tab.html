@@ -1,0 +1,4 @@
+{% if request is defined and request.client and request.client.host in loopback_hosts %}
+<a href="/open-health" class="btn-ghost open-health-link" aria-label="Open Health" title="Open Health"
+   {% if request.url.path == "/open-health" %}aria-current="page"{% endif %}>🩺 <span class="btn-text">Open Health</span></a>
+{% endif %}

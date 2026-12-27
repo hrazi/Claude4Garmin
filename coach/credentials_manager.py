@@ -32,6 +32,7 @@ _ENV_VAR_MAP = {
     "garmin_email": "GARMIN_EMAIL",
     "garmin_password": "GARMIN_PASSWORD",
     "anthropic_api_key": "ANTHROPIC_API_KEY",
+    "garmin_personal_api_key": "GARMIN_PERSONAL_API_KEY",
 }
 
 

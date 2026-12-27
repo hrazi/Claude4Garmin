@@ -44,6 +44,28 @@ html, body {
 
 .header-left  { display: flex; align-items: center; gap: 10px; }
 .header-right { display: flex; align-items: center; gap: 8px; }
+.header:has(.open-health-link) { gap: 12px; }
+.header:has(.open-health-link) .header-left { flex-shrink: 0; }
+.header-right:has(.open-health-link) { overflow-x: auto; white-space: nowrap; }
+.open-health-link[aria-current="page"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
+.open-health-dashboard { width: 100%; height: 100%; border: 0; }
+@media (min-width: 769px) and (max-width: 1380px) {
+  .header-right:has(.open-health-link) { gap: 4px; }
+  .header-right:has(.open-health-link) .btn-ghost { padding-inline: 6px; }
+}
+@media (min-width: 769px) and (max-width: 1199px) {
+  .header-right:has(.open-health-link) .btn-ghost:not(.open-health-link) .btn-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 .header-icon  { font-size: 18px; }
 .header-title { font-weight: 600; font-size: 15px; }
 
@@ -631,6 +653,23 @@ html, body {
 
 .settings-stack { display: flex; flex-direction: column; gap: 16px; }
 
+#panel-oura .settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#panel-oura ul { padding-left: 18px; }
+#panel-oura button:disabled { opacity: .5; cursor: default; }
+.oura-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.oura-scroll { overflow-x: auto; }
+.oura-table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+.oura-table th, .oura-table td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+.oura-table th { font-size: 12px; }
+#oura-answer { white-space: pre-wrap; }
+
 /* Status banners */
 .banner {
   padding: 10px 14px;
@@ -1012,6 +1051,11 @@ html, body {
 .sidebar-backdrop.active { display: block; }
 
 /* ── Responsive: mobile ──────────────────────────────────────────── */
+@media (max-width: 440px) {
+  .header:has(.open-health-link) .header-title { max-width: 96px; }
+  .header:has(.open-health-link) .header-left:has(.btn-sidebar-toggle) .header-title { display: none; }
+}
+
 @media (max-width: 768px) {
 
   /* Show the sidebar toggle button */
@@ -1022,6 +1066,7 @@ html, body {
   .header-title { font-size: 14px; }
   .header-icon { display: none; }      /* hide ❤ to save space */
   .btn-text { display: none; }         /* hide button labels — keep ↺ and ⚙ icons only */
+  .open-health-link .btn-text { display: inline; }
   .btn-ghost { font-size: 14px; padding: 6px 10px; }
 
   /* Layout: fill the true visible viewport.
