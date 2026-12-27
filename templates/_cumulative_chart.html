@@ -1,0 +1,151 @@
+<script>
+(async function () {
+  if (!cumulative) return;
+  const get = id => document.getElementById("mileage-" + id);
+  const status = get("status");
+  let payload;
+  try {
+    const response = await fetch("/api/analytics?view=cumulative");
+    payload = await response.json();
+    if (!response.ok || !payload.cumulative?.as_of) throw new Error();
+  } catch {
+    status.textContent = "Could not load activity history. Refresh to try again.";
+    return;
+  }
+
+  const data = payload.cumulative;
+  const year = data.as_of.slice(0, 4);
+  // A shared leap calendar keeps March through December aligned across years.
+  const days = Array.from({length: 366}, (_, i) => new Date(Date.UTC(2000, 0, i + 1)));
+  const keys = days.map(day => day.toISOString().slice(5, 10));
+  const labels = days.map(day => day.toLocaleDateString("en-US", {
+    month: "short", day: "numeric", timeZone: "UTC",
+  }));
+  const today = keys.indexOf(data.as_of.slice(5));
+  const isLeap = yr => new Date(Date.UTC(+yr, 1, 29)).getUTCMonth() === 1;
+  const colors = ["#086963", "#5165cd", "#bc581a", "#943e81", "#087da3", "#766233"];
+  let scope = "run", plot = null;
+  const selected = {};
+
+  function series(yr, points) {
+    let total = 0;
+    const leap = isLeap(yr);
+    return keys.slice(0, yr === year ? today + 1 : keys.length).map(key => {
+      if (key === "02-29" && !leap) return null;
+      total = points?.[key] ?? total;
+      return Units.distance(total);
+    });
+  }
+
+  function renderMileage() {
+    plot?.destroy();
+    plot = null;
+    const {years, projection} = data[scope];
+    const empty = !Object.keys(years).length;
+    status.hidden = !empty;
+    get("results").hidden = empty;
+    if (empty) {
+      status.textContent = scope === "run" ? "No runs with distance recorded yet." : "No distance recorded yet.";
+      return;
+    }
+
+    const fmt = value => `${value.toFixed(1)} ${Units.label()}`;
+    const stat = (title, value) => `<div><dt>${title}</dt><dd>${value}</dd></div>`;
+    const total = series(year, years[year])[today];
+    const previous = years[+year - 1];
+    let stats = stat(`${year} through ${labels[today]}`, fmt(total));
+    if (previous) {
+      const last = series(String(+year - 1), previous);
+      const comparisonDay = last[today] == null ? today - 1 : today;
+      const diff = total - last[comparisonDay];
+      stats += stat(`vs. ${labels[comparisonDay]}, ${+year - 1}`, (diff > 0 ? "+" : "") + fmt(diff));
+    }
+    if (projection != null) stats += stat("Projected Dec 31", fmt(Units.distance(projection)));
+    get("totals").innerHTML = stats;
+    get("note").textContent = [
+      payload.history_stale ? "Showing cached activities. Sync in Activities to update." : "",
+      "Totals start each January 1 and include manually logged distances.",
+      projection != null ? "The dashed line extends this year’s average daily distance through December 31." : "",
+    ].join(" ").trim();
+
+    const datasets = [];
+    const buttons = get("years");
+    buttons.replaceChildren();
+    const available = [year, ...Object.keys(years).filter(y => y !== year).sort().reverse()];
+    const visible = selected[scope] ??= new Set(available.slice(0, 3));
+    available.forEach((yr, index) => {
+      const color = colors[index] || `hsl(${(index * 137) % 360} 50% 36%)`;
+      const on = visible.has(yr);
+      const button = document.createElement("button");
+      button.className = "ch-chip" + (on ? " active" : "");
+      button.setAttribute("aria-pressed", String(on));
+      button.disabled = yr === year;
+      button.style.background = on ? color : "#fff";
+      button.textContent = yr;
+      button.onclick = () => {
+        if (on) visible.delete(yr); else visible.add(yr);
+        renderMileage();
+        buttons.children[index].focus({preventScroll: true});
+      };
+      buttons.appendChild(button);
+      if (!on) return;
+      datasets.push({
+        label: yr, data: series(yr, years[yr]), borderColor: color, backgroundColor: color,
+        borderWidth: yr === year ? 3 : 1.7, stepped: "before", spanGaps: true,
+        pointRadius: ctx => yr === year && ctx.dataIndex === today ? 4 : 0,
+      });
+    });
+    if (projection != null) {
+      const end = Units.distance(projection);
+      const remaining = keys.slice(today + 1).filter(key => key !== "02-29" || isLeap(year));
+      let elapsed = 0;
+      datasets.push({
+        label: `${year} projection`, borderColor: colors[0], borderDash: [5, 4],
+        pointRadius: 0, borderWidth: 2, spanGaps: true,
+        data: keys.map((key, i) => {
+          if (i < today || (key === "02-29" && !isLeap(year))) return null;
+          if (i > today) elapsed++;
+          return total + (end - total) * elapsed / remaining.length;
+        }),
+      });
+    }
+    plot = new Chart(get("chart"), {
+      type: "line", data: {labels, datasets},
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: {mode: "index", intersect: false, axis: "x"},
+        plugins: {
+          legend: {display: false},
+          tooltip: {
+            filter: item => item.dataset.borderDash == null || item.dataIndex > today,
+            callbacks: {label: ctx => `${ctx.dataset.label}: ${fmt(ctx.parsed.y)}`},
+          },
+        },
+        scales: {
+          x: {
+            afterBuildTicks: axis => {
+              axis.ticks = axis.ticks.filter(({value}) => days[value].getUTCDate() === 1);
+            },
+            ticks: {maxRotation: 0, callback: i => labels[i].split(" ")[0]},
+            grid: {display: false},
+          },
+          y: {beginAtZero: true, title: {display: true, text: Units.longLabel()}},
+        },
+      },
+    });
+  }
+
+  get("scope").onclick = event => {
+    if (!event.target.dataset.scope) return;
+    scope = event.target.dataset.scope;
+    for (const button of get("scope").children) {
+      button.classList.toggle("active", button.dataset.scope === scope);
+      button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
+    }
+    renderMileage();
+  };
+  get("controls").appendChild(Units.segment(null, "ch-seg"));
+  Units.onChange(renderMileage);
+  renderMileage();
+})();
+</script>

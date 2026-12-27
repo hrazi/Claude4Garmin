@@ -6,6 +6,7 @@
   <title>Charts — Garmin Health Coach</title>
   <link rel="stylesheet" href="{{ static_url('style.css') }}" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="{{ static_url('units.js') }}"></script>
   <style>
     .ch-wrap { max-width: 1100px; margin: 0 auto; padding: 24px; padding-top: calc(var(--header-h, 56px) + 20px); }
     .ch-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -17,9 +18,24 @@
     .ch-chip .sw { width: 11px; height: 11px; border-radius: 50%; }
     .ch-chip.active { color: #fff; border-color: transparent; }
     .ch-seg { display: inline-flex; border: 1px solid #d7dae0; border-radius: 8px; overflow: hidden; }
-    .ch-seg button { border: 0; background: #fff; color: #4a4f57; padding: 7px 12px; font-size: 13px; cursor: pointer; }
-    .ch-seg button + button { border-left: 1px solid #d7dae0; }
-    .ch-seg button.active { background: #2b2f36; color: #fff; }
+    .ch-seg > * { border: 0; background: #fff; color: #4a4f57; padding: 7px 12px; font-size: 13px; cursor: pointer; text-decoration: none; }
+    .ch-seg > * + * { border-left: 1px solid #d7dae0; }
+    .ch-seg .active { background: #2b2f36; color: #fff; }
+    .ch-views { margin-bottom: 18px; }
+    .ch-totals { display: flex; gap: 16px 36px; flex-wrap: wrap; margin-bottom: 20px; }
+    .ch-totals dt, .ch-caption { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .ch-totals dd { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .ch-totals div:first-child dd { color: #086963; }
+    #mileage-years { margin: 10px 0 20px; }
+    #mileage-years .ch-chip { padding: 6px 10px; }
+    #mileage-years .ch-chip:disabled { cursor: default; opacity: 1; }
+    #mileage .ch-canvas-box { height: clamp(270px, 42vh, 440px); }
+    #mileage h2 { font-size: 18px; }
+    @media (max-width: 600px) {
+      .ch-wrap { padding-inline: 12px; }
+      #mileage { padding: 14px; }
+      .ch-totals dd { font-size: 18px; }
+    }
     .ch-card { background: #fff; border: 1px solid #ececf0; border-radius: 12px; padding: 18px; }
     .ch-canvas-box { position: relative; height: 460px; }
     .ch-state { text-align: center; color: #8a8f98; padding: 60px 20px; font-size: 15px; }
@@ -46,6 +62,30 @@
   </header>
 
   <div class="ch-wrap">
+    <nav class="ch-seg ch-views" aria-label="Chart view">
+      <a href="/charts" id="metrics-link">Health metrics</a>
+      <a href="/charts?view=cumulative" id="mileage-link">Cumulative miles</a>
+    </nav>
+    <section id="mileage" class="ch-card" hidden>
+      <div class="ch-toolbar">
+        <h2>Distance by year</h2>
+        <div class="ch-metrics" id="mileage-controls">
+          <div class="ch-seg" id="mileage-scope">
+            <button data-scope="run" class="active" aria-pressed="true">Running</button>
+            <button data-scope="all" aria-pressed="false">All activities</button>
+          </div>
+        </div>
+      </div>
+      <p class="ch-state" id="mileage-status" role="status">Loading activity history…</p>
+      <div id="mileage-results" hidden>
+        <dl class="ch-totals" id="mileage-totals" aria-live="polite"></dl>
+        <div class="ch-canvas-box"><canvas id="mileage-chart" role="img" aria-label="Cumulative distance by calendar year"></canvas></div>
+        <p class="ch-caption">Choose years to compare</p>
+        <div class="ch-metrics" id="mileage-years"></div>
+        <p class="ch-caption" id="mileage-note"></p>
+      </div>
+    </section>
+    <section id="health-metrics">
     <div class="ch-toolbar">
       <div class="ch-metrics" id="ch-metrics"></div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -69,6 +109,7 @@
       <div class="ch-state" id="ch-loading">Loading your metrics…</div>
     </div>
     <div class="ch-note" id="ch-note"></div>
+    </section>
   </div>
 
   <script>
@@ -194,7 +235,7 @@
       showActs = e.target.checked; localStorage.setItem("chartsActs", showActs ? "1" : "0"); render();
     });
 
-    (async function () {
+    async function loadMetrics() {
       try {
         DATA = await (await fetch("/api/charts-data")).json();
         document.getElementById("ch-loading").style.display = "none";
@@ -212,7 +253,21 @@
       } catch (e) {
         document.getElementById("ch-loading").textContent = "Could not load metrics: " + e;
       }
-    })();
+    }
+
+    const cumulative = new URLSearchParams(location.search).get("view") === "cumulative";
+    const link = document.getElementById(cumulative ? "mileage-link" : "metrics-link");
+    link.classList.add("active");
+    link.setAttribute("aria-current", "page");
+    document.getElementById("health-metrics").hidden = cumulative;
+    document.getElementById("mileage").hidden = !cumulative;
+    function labelDistance() {
+      document.getElementById("mileage-link").textContent = "Cumulative " + Units.longLabel();
+    }
+    labelDistance();
+    Units.onChange(labelDistance);
+    if (!cumulative) loadMetrics();
   </script>
+  {% include "_cumulative_chart.html" %}
 </body>
 </html>

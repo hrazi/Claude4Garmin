@@ -1189,6 +1189,7 @@ def _analytics_payload(history: dict, hd: dict, details: dict,
         ),
         "efficiency": lambda: an.build_efficiency(activities),
         "pace_curve": lambda: an.build_pace_curve(activities),
+        "cumulative": lambda: an.build_cumulative(activities),
         "correlations": lambda: an.build_correlations(hd, activities, days=days),
         "stress_bands": lambda: an.build_stress_bands(
             hd.get("stress_intraday"), hd.get("sleep"), days=min(days, 28)

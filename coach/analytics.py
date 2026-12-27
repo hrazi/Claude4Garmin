@@ -10,6 +10,7 @@ Covers GitHub issues:
   #36 sleep/wake consistency bands
   #38 pace-per-heartbeat efficiency trend
   #42 pace-duration (best effort) curve
+  #43 calendar-year cumulative distance
   #46 metric correlation matrix
   #49 intraday stress bands + longest waking rest window
 """
@@ -536,6 +537,45 @@ def _pace(effort, meters) -> float | None:
     if not effort or not meters:
         return None
     return round(effort["seconds"] / (meters / 1000.0) / 60.0, 2)
+
+
+# ---------------------------------------------------------------------------
+# #43 — Calendar-year cumulative distance
+# ---------------------------------------------------------------------------
+
+def build_cumulative(activities: list[dict], today: date | None = None) -> dict:
+    """Running totals in metres on activity days, keyed by calendar month/day."""
+    today = today or date.today()
+    daily: dict[str, dict[date, float]] = {"run": {}, "all": {}}
+    for activity in activities or []:
+        distance = _num(activity.get("distance_meters"))
+        stamp = activity.get("date") or activity.get("start_time")
+        if not distance or distance < 0 or not isinstance(stamp, str):
+            continue
+        try:
+            day = date.fromisoformat(stamp[:10])
+        except ValueError:
+            continue
+        if day > today:
+            continue
+        daily["all"][day] = daily["all"].get(day, 0) + distance
+        if _is_run(activity):
+            daily["run"][day] = daily["run"].get(day, 0) + distance
+
+    end = date(today.year, 12, 31)
+    result = {"as_of": today.isoformat()}
+    for scope, distances in daily.items():
+        years: dict[str, dict[str, float]] = {}
+        total = 0.0
+        for day, distance in sorted(distances.items()):
+            points = years.setdefault(str(day.year), {})
+            total = total + distance if points else distance
+            points[day.isoformat()[5:]] = total
+        projection = None
+        if str(today.year) in years and today < end:
+            projection = total * end.timetuple().tm_yday / today.timetuple().tm_yday
+        result[scope] = {"years": years, "projection": projection}
+    return result
 
 
 # ---------------------------------------------------------------------------
